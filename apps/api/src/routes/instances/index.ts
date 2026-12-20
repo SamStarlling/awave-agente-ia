@@ -189,7 +189,7 @@ export default async function instanceRoutes(app: FastifyInstance) {
       } catch (err) {
         // Só segue se ela já não existe lá; senão o número continuaria pareado sem registro aqui.
         const gone =
-          err instanceof EvolutionError && err.status === 404 && /does not exist|not found/i.test(err.body);
+          err instanceof EvolutionError && err.status === 404 && /does not exist/i.test(err.body);
         if (!gone) {
           request.log.warn({ err }, "Failed to delete instance from Evolution API");
           return reply.status(502).send({ error: "Failed to delete instance from Evolution API" });

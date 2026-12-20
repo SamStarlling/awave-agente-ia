@@ -304,7 +304,7 @@ describe("instâncias: telefone e exclusão", () => {
   const evolution = (handler: (url: string) => [number, unknown]) =>
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       const [status, body] = handler(url);
-      return new Response(JSON.stringify(body), { status });
+      return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
     }));
   const status = () => buildApp().inject({ url: `/instances/${ID}/status`, headers: auth });
   const remove = () => buildApp().inject({ method: "DELETE", url: `/instances/${ID}`, headers: auth });
@@ -338,6 +338,8 @@ describe("instâncias: telefone e exclusão", () => {
     ["inexistente na Evolution", 404, { response: { message: ['The "loja" instance does not exist'] } }, 204],
     ["com erro 500", 500, {}, 502],
     ["com 404 de rota errada", 404, { message: "Cannot DELETE /instance/delete/loja" }, 502],
+    ["com 404 do proxy", 404, "404 page not found", 502],
+    ["com 404 genérico", 404, { error: "Not Found" }, 502],
   ])("exclusão: %s", async (_name, code, body, expected) => {
     evolution(() => [code, body]);
     expect((await remove()).statusCode).toBe(expected);
