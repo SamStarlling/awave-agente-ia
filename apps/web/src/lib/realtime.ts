@@ -10,6 +10,9 @@ interface UseRealtimeOptions<T> {
   onUpdate?: (payload: T) => void;
   // DELETE só traz as colunas da chave (com RLS), e o `filter` não se aplica a ele.
   onDelete?: (payload: Partial<T>) => void;
+  // Chamado quando a inscrição está ativa, inclusive ao reconectar: recarregar aqui
+  // recupera o que mudou enquanto não havia conexão.
+  onSubscribed?: () => void;
   enabled?: boolean;
 }
 
@@ -23,20 +26,27 @@ export function useRealtime<T extends object>({
   onInsert,
   onUpdate,
   onDelete,
+  onSubscribed,
   enabled = true,
 }: UseRealtimeOptions<T>) {
   // Os callbacks ficam numa ref para não refazer a inscrição a cada render.
-  const handlers = useRef({ onInsert, onUpdate, onDelete });
+  const handlers = useRef({ onInsert, onUpdate, onDelete, onSubscribed });
   useEffect(() => {
-    handlers.current = { onInsert, onUpdate, onDelete };
+    handlers.current = { onInsert, onUpdate, onDelete, onSubscribed };
   });
+
+  const waitForChanges = !!onSubscribed;
 
   useEffect(() => {
     if (!enabled) return;
 
     const supabase = createClient();
     const channel = supabase
-      .channel(`realtime:${table}:${filter || "all"}:${++channelCount}`)
+      .channel(
+        `realtime:${table}:${filter || "all"}:${++channelCount}`,
+        // Sem isto, SUBSCRIBED pode chegar antes de o servidor começar a enviar as mudanças.
+        waitForChanges ? { config: { postgres_changes_options: { wait: true } } } : undefined
+      )
       .on<T>(
         "postgres_changes",
         { event: event as "*", schema: "public", table, ...(filter ? { filter } : {}) },
@@ -46,10 +56,12 @@ export function useRealtime<T extends object>({
           if (payload.eventType === "DELETE") handlers.current.onDelete?.(payload.old);
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") handlers.current.onSubscribed?.();
+      });
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [table, filter, event, enabled]);
+  }, [table, filter, event, enabled, waitForChanges]);
 }
