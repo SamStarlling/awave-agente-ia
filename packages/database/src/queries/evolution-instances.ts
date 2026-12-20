@@ -4,7 +4,7 @@ import type { EvolutionInstance } from "@awave-agente/shared";
 export async function getInstancesByOrganization(client: SupabaseClient, organizationId: string) {
   const { data, error } = await client
     .from("evolution_instances")
-    .select("*, agents:active_agent_id(id, name)")
+    .select("*, agents(id, name)")
     .eq("organization_id", organizationId)
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -26,9 +26,9 @@ export async function getInstanceByInstanceId(client: SupabaseClient, instanceId
     .from("evolution_instances")
     .select("*")
     .eq("instance_id", instanceId)
-    .single();
+    .maybeSingle();
   if (error) throw error;
-  return data as EvolutionInstance;
+  return data as EvolutionInstance | null;
 }
 
 export async function createInstance(

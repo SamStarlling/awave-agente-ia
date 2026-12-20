@@ -6,16 +6,10 @@ export async function getMessagesByConversation(
   conversationId: string,
   limit = 50
 ) {
-  const { data, error } = await client
-    .from("messages")
-    .select("*")
-    .eq("conversation_id", conversationId)
-    .order("created_at", { ascending: true })
-    .limit(limit);
-  if (error) throw error;
-  return data as Message[];
+  return getRecentMessages(client, conversationId, limit);
 }
 
+// As últimas `limit` mensagens, da mais antiga para a mais nova.
 export async function getRecentMessages(
   client: SupabaseClient,
   conversationId: string,
@@ -44,15 +38,18 @@ export async function createMessage(
   return data as Message;
 }
 
-export async function messageExistsByEvolutionId(
+// O id do WhatsApp só é único dentro da conversa: duas empresas podem receber a mesma mensagem.
+export async function getMessageByEvolutionId(
   client: SupabaseClient,
+  conversationId: string,
   evolutionMessageId: string
 ) {
   const { data, error } = await client
     .from("messages")
-    .select("id")
+    .select("*")
+    .eq("conversation_id", conversationId)
     .eq("evolution_message_id", evolutionMessageId)
     .maybeSingle();
   if (error) throw error;
-  return data !== null;
+  return data as Message | null;
 }

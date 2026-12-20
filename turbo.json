@@ -13,7 +13,9 @@
       "dependsOn": ["^build"]
     },
     "test": {
-      "dependsOn": ["^build"]
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["REDIS_URL"]
     },
     "typecheck": {
       "dependsOn": ["^build"]

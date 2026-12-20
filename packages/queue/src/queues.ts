@@ -1,6 +1,6 @@
 import { Queue } from "bullmq";
 import { QUEUE_NAMES } from "@awave-agente/shared";
-import { getRedisConnection } from "./connection";
+import { getQueueConnection } from "./connection";
 import type {
   ProcessMessageJobData,
   SendMessageJobData,
@@ -16,7 +16,7 @@ let takeoverTimeoutQueue: Queue<TakeoverTimeoutJobData> | null = null;
 export function getProcessMessageQueue() {
   if (!processMessageQueue) {
     processMessageQueue = new Queue<ProcessMessageJobData>(QUEUE_NAMES.PROCESS_MESSAGE, {
-      connection: getRedisConnection(),
+      connection: getQueueConnection(),
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: "exponential", delay: 2000 },
@@ -31,7 +31,7 @@ export function getProcessMessageQueue() {
 export function getSendMessageQueue() {
   if (!sendMessageQueue) {
     sendMessageQueue = new Queue<SendMessageJobData>(QUEUE_NAMES.SEND_MESSAGE, {
-      connection: getRedisConnection(),
+      connection: getQueueConnection(),
       defaultJobOptions: {
         attempts: 3,
         backoff: { type: "exponential", delay: 1000 },
@@ -46,7 +46,7 @@ export function getSendMessageQueue() {
 export function getProcessDocumentQueue() {
   if (!processDocumentQueue) {
     processDocumentQueue = new Queue<ProcessDocumentJobData>(QUEUE_NAMES.PROCESS_DOCUMENT, {
-      connection: getRedisConnection(),
+      connection: getQueueConnection(),
       defaultJobOptions: {
         attempts: 2,
         backoff: { type: "exponential", delay: 5000 },
@@ -61,7 +61,7 @@ export function getProcessDocumentQueue() {
 export function getTakeoverTimeoutQueue() {
   if (!takeoverTimeoutQueue) {
     takeoverTimeoutQueue = new Queue<TakeoverTimeoutJobData>(QUEUE_NAMES.TAKEOVER_TIMEOUT, {
-      connection: getRedisConnection(),
+      connection: getQueueConnection(),
     });
   }
   return takeoverTimeoutQueue;

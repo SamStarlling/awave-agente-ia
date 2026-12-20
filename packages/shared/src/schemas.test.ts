@@ -5,6 +5,7 @@ import {
   createOrganizationSchema,
   evolutionWebhookPayloadSchema,
   inviteMemberSchema,
+  updateAgentSchema,
   validateDocumentFile,
 } from "./index";
 
@@ -42,5 +43,28 @@ describe("schemas", () => {
       },
     });
     expect(parsed.data.message).toHaveProperty("extendedTextMessage");
+  });
+
+  it("preserva o telefone real e os dados da mídia no webhook", () => {
+    const parsed = evolutionWebhookPayloadSchema.parse({
+      event: "messages.upsert",
+      instance: "i",
+      data: {
+        key: { remoteJid: "123@lid", remoteJidAlt: "5511999999999@s.whatsapp.net", fromMe: false, id: "x" },
+        message: { audioMessage: { url: "https://midia", mimetype: "audio/ogg" } },
+        messageType: "audioMessage",
+      },
+    });
+    expect(parsed.data.key.remoteJidAlt).toBe("5511999999999@s.whatsapp.net");
+    expect(parsed.data.message?.audioMessage).toEqual({ url: "https://midia", mimetype: "audio/ogg" });
+  });
+
+  it("não volta a configuração do agente ao padrão numa edição parcial", () => {
+    expect(updateAgentSchema.parse({ name: "novo" })).toEqual({ name: "novo" });
+  });
+
+  it("não deixa quem cria a empresa escolher plano ou limites", () => {
+    const org = createOrganizationSchema.parse({ name: "Awave", slug: "awave", plan: "enterprise", settings: {} });
+    expect(org).toEqual({ name: "Awave", slug: "awave" });
   });
 });

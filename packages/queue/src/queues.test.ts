@@ -1,5 +1,5 @@
-import { afterAll, describe, expect, it, vi } from "vitest";
-import { getProcessMessageQueue, getRedisConnection } from "./index";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { getProcessMessageQueue, getQueueConnection, withRedisTimeout } from "./index";
 
 // Fila com nome próprio: o obliterate abaixo nunca toca na fila real.
 vi.mock("@awave-agente/shared", async (original) => {
@@ -8,14 +8,16 @@ vi.mock("@awave-agente/shared", async (original) => {
   return { ...shared, QUEUE_NAMES: { ...shared.QUEUE_NAMES, PROCESS_MESSAGE } };
 });
 
-// Precisa de um Redis em REDIS_URL (padrão: localhost:6379).
+// Precisa de um Redis em REDIS_URL (lido do .env da raiz; padrão: localhost:6379).
 const queue = () => getProcessMessageQueue();
+
+beforeAll(() => withRedisTimeout(queue().waitUntilReady()).then(() => {}));
 
 afterAll(async () => {
   // Trava: só apaga se a troca de nome funcionou.
-  if (queue().name.startsWith("teste-")) await queue().obliterate({ force: true });
-  await queue().close();
-  await getRedisConnection().quit();
+  const connected = getQueueConnection().status === "ready";
+  if (connected && queue().name.startsWith("teste-")) await queue().obliterate({ force: true });
+  getQueueConnection().disconnect();
 });
 
 describe("process-message", () => {

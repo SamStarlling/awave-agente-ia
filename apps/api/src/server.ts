@@ -1,14 +1,7 @@
 import "./env";
-import Fastify from "fastify";
-import cors from "@fastify/cors";
+import { buildApp } from "./app";
 
-const server = Fastify({ logger: true });
-
-server.register(cors, { origin: true });
-
-server.get("/health", async () => {
-  return { status: "ok", timestamp: new Date().toISOString() };
-});
+const server = buildApp({ logger: true });
 
 const start = async () => {
   const port = parseInt(process.env.API_PORT || "3001", 10);
