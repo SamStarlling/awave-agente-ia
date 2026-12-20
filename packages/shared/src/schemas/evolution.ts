@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 export const createInstanceSchema = z.object({
-  instance_name: z.string().min(1).max(100),
+  // Vai no caminho das URLs da Evolution.
+  instance_name: z.string().min(1).max(100).regex(/^[A-Za-z0-9_-]+$/, "Use only letters, numbers, - and _"),
 });
 
 export const updateInstanceSchema = z.object({
@@ -16,24 +17,24 @@ export const evolutionWebhookPayloadSchema = z.object({
     key: z.looseObject({
       remoteJid: z.string(),
       // Telefone real quando remoteJid vem como "...@lid".
-      remoteJidAlt: z.string().optional(),
+      remoteJidAlt: z.string().nullish(),
       fromMe: z.boolean(),
       id: z.string(),
     }),
     message: z.looseObject({
-      conversation: z.string().optional(),
-      imageMessage: z.looseObject({ caption: z.string().optional() }).optional(),
-      audioMessage: z.looseObject({}).optional(),
-      videoMessage: z.looseObject({ caption: z.string().optional() }).optional(),
-      documentMessage: z.looseObject({ fileName: z.string().optional() }).optional(),
-      stickerMessage: z.looseObject({}).optional(),
+      conversation: z.string().nullish(),
+      imageMessage: z.looseObject({ caption: z.string().nullish() }).nullish(),
+      audioMessage: z.looseObject({}).nullish(),
+      videoMessage: z.looseObject({ caption: z.string().nullish() }).nullish(),
+      documentMessage: z.looseObject({ fileName: z.string().nullish() }).nullish(),
+      stickerMessage: z.looseObject({}).nullish(),
       locationMessage: z.looseObject({
-        degreesLatitude: z.number().optional(),
-        degreesLongitude: z.number().optional(),
-      }).optional(),
-    }).optional(),
+        degreesLatitude: z.number().nullish(),
+        degreesLongitude: z.number().nullish(),
+      }).nullish(),
+    }).nullish(),
     messageType: z.string(),
-    pushName: z.string().optional(),
-    messageTimestamp: z.number().optional(),
+    pushName: z.string().nullish(),
+    messageTimestamp: z.number().nullish(),
   }),
 });
