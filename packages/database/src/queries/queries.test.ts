@@ -11,6 +11,7 @@ import {
   getInstanceByInstanceId,
   getInstancesByOrganization,
   getMessageByEvolutionId,
+  getMessageById,
   getMessagesByConversation,
   getOrganizationSecret,
   replaceChunks,
@@ -188,5 +189,16 @@ describe("empresas e chaves", () => {
     await setOrganizationSecret(client, "org", "openai", "sk-x");
     expect(await getOrganizationSecret(client, "org", "openai")).toBe("sk-x");
     expect(calls.map((c) => c.path)).toEqual(["rpc/set_organization_secret", "rpc/get_organization_secret"]);
+  });
+});
+
+describe("getMessageById", () => {
+  it("procura só dentro da conversa informada", async () => {
+    const { client, calls } = fakeClient({ body: [] });
+
+    await expect(getMessageById(client, "conv-1", "msg-1")).resolves.toBeNull();
+
+    expect(calls[0].params.get("conversation_id")).toBe("eq.conv-1");
+    expect(calls[0].params.get("id")).toBe("eq.msg-1");
   });
 });

@@ -58,3 +58,14 @@ export async function deleteMessage(client: SupabaseClient, id: string) {
   const { error } = await client.from("messages").delete().eq("id", id);
   if (error) throw error;
 }
+
+export async function getMessageById(client: SupabaseClient, conversationId: string, id: string) {
+  const { data, error } = await client
+    .from("messages")
+    .select("*")
+    .eq("conversation_id", conversationId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data as Message | null;
+}
