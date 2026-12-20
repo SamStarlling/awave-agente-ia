@@ -6,28 +6,28 @@ import { getAdminClient, getDocumentById, updateDocument, replaceChunks } from "
 import { resolveApiKey } from "../lib/vault";
 import { chunkText } from "../embeddings/chunker";
 import { generateEmbeddings } from "../embeddings/embedder";
-
-const TEXT_TYPES = ["txt", "md", "csv"];
+import { extractText } from "../documents/extract-text";
 
 // O bucket é privado: file_url guarda o caminho do arquivo, baixado com service_role.
-async function extractText({ file_url, file_type }: KnowledgeDocument): Promise<string> {
-  // PDF e DOCX são binários: lidos como texto, virariam lixo na base de conhecimento.
-  if (!TEXT_TYPES.includes(file_type)) {
-    throw new Error(`Text extraction for .${file_type} files is not supported yet`);
-  }
-
+async function downloadText({ file_url, file_type }: KnowledgeDocument): Promise<string> {
   const { data, error } = await getAdminClient().storage.from("knowledge-documents").download(file_url);
   if (error) throw error;
 
-  return data.text();
+  return extractText(data, file_type);
 }
 
 export async function processDocument({ documentId, organizationId }: ProcessDocumentJobData) {
   const db = getAdminClient();
+  let owned = false; // só grava ou apaga depois de confirmar de quem é o documento
 
   try {
     const document = await getDocumentById(db, documentId);
-    const text = await extractText(document);
+    if (document.organization_id !== organizationId) {
+      console.error(`Document ${documentId} does not belong to the job organization, aborting`);
+      return;
+    }
+    owned = true;
+    const text = await downloadText(document);
 
     if (!text.trim()) {
       await updateDocument(db, documentId, {
@@ -70,8 +70,12 @@ export async function processDocument({ documentId, organizationId }: ProcessDoc
   } catch (error) {
     // Erros do Supabase são objetos com `message`, não instâncias de Error.
     const message = (error as { message?: string })?.message || "Unknown error";
-    // Se o documento sumiu, a gravação falha; o erro original é o que importa.
-    await updateDocument(db, documentId, { status: "error", error_message: message }).catch(() => {});
+    if (owned) {
+      // Lista vazia só apaga: não deixa trechos de uma gravação pela metade na busca.
+      await replaceChunks(db, documentId, []).catch(() => {});
+      // Se o documento sumiu, a gravação falha; o erro original é o que importa.
+      await updateDocument(db, documentId, { status: "error", error_message: message }).catch(() => {});
+    }
     throw error;
   }
 }

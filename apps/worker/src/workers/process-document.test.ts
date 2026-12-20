@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { processDocument } from "./process-document";
 
@@ -21,7 +22,8 @@ const job = { documentId: "d", organizationId: "o", agentId: "a" };
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.updateDocument.mockResolvedValue({});
-  mocks.getDocumentById.mockResolvedValue({ file_url: "o/d.txt", file_type: "txt" });
+  mocks.replaceChunks.mockResolvedValue(undefined);
+  mocks.getDocumentById.mockResolvedValue({ organization_id: "o", file_url: "o/d.txt", file_type: "txt" });
   mocks.download.mockResolvedValue({ data: new Blob(["texto do documento"]), error: null });
   mocks.generateEmbeddings.mockResolvedValue([[1]]);
 });
@@ -51,12 +53,51 @@ describe("processDocument", () => {
     });
   });
 
-  it("recusa PDF em vez de indexar o binário como texto", async () => {
-    mocks.getDocumentById.mockResolvedValue({ file_url: "o/d.pdf", file_type: "pdf" });
+  const fixture = (name: string, file_type: string) => {
+    mocks.getDocumentById.mockResolvedValue({ organization_id: "o", file_url: `o/${name}`, file_type });
+    const bytes = readFileSync(new URL(`../documents/fixtures/${name}`, import.meta.url));
+    mocks.download.mockResolvedValue({ data: new Blob([bytes]), error: null });
+  };
 
-    await expect(processDocument(job)).rejects.toThrow("not supported");
+  it.each([
+    ["texto.pdf", "pdf", "Horario de atendimento das 9h as 18h"],
+    ["texto.docx", "docx", "Política de devolução em 7 dias"],
+  ])("extrai o texto de %s", async (name, type, text) => {
+    fixture(name, type);
+
+    await processDocument(job);
+
+    expect(mocks.generateEmbeddings).toHaveBeenCalledWith([text], "k");
+  });
+
+  it("documento sem texto continua como erro", async () => {
+    fixture("sem-texto.pdf", "pdf");
+
+    await processDocument(job);
+
+    expect(mocks.updateDocument).toHaveBeenCalledWith(expect.anything(), "d", {
+      status: "error",
+      error_message: "No text content extracted from document",
+    });
+    expect(mocks.generateEmbeddings).not.toHaveBeenCalled();
+  });
+
+  it("aborta, sem gravar nada, se o documento é de outra empresa", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.getDocumentById.mockResolvedValue({ organization_id: "outra", file_url: "x", file_type: "txt" });
+
+    await processDocument(job);
 
     expect(mocks.download).not.toHaveBeenCalled();
-    expect(mocks.generateEmbeddings).not.toHaveBeenCalled();
+    expect(mocks.updateDocument).not.toHaveBeenCalled();
+    expect(mocks.replaceChunks).not.toHaveBeenCalled();
+  });
+
+  it("apaga os trechos parciais quando a gravação falha no meio", async () => {
+    mocks.replaceChunks.mockRejectedValueOnce({ message: "lote 2 falhou" });
+
+    await expect(processDocument(job)).rejects.toMatchObject({ message: "lote 2 falhou" });
+
+    expect(mocks.replaceChunks).toHaveBeenLastCalledWith(expect.anything(), "d", []);
   });
 });
