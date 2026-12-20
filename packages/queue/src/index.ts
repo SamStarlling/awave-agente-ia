@@ -1,4 +1,4 @@
-export { getRedisConnection } from "./connection";
+export { getQueueConnection, getRedisConnection, withRedisTimeout } from "./connection";
 export {
   getProcessMessageQueue,
   getSendMessageQueue,

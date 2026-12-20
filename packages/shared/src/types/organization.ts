@@ -34,7 +34,7 @@ export interface OrganizationInvitation {
   organization_id: string;
   email: string;
   role: Exclude<MemberRole, "owner">;
-  invited_by: string;
+  invited_by: string | null;
   status: InvitationStatus;
   expires_at: string;
   created_at: string;
@@ -44,7 +44,7 @@ export interface OrganizationSecret {
   id: string;
   organization_id: string;
   provider: LLMProvider;
-  encrypted_key: string;
+  vault_secret_id: string;
   created_at: string;
   updated_at: string;
 }

@@ -31,6 +31,11 @@ export function getSupabase() {
 
 - [ ] **Step 2: Criar middleware/auth.ts**
 
+Instalar a dependência usada abaixo:
+```bash
+pnpm --filter @awave-agente/api add @supabase/supabase-js@^2.49.0
+```
+
 Criar `apps/api/src/middleware/auth.ts`:
 ```typescript
 import type { FastifyRequest, FastifyReply } from "fastify";
@@ -74,28 +79,6 @@ export async function authMiddleware(request: FastifyRequest, reply: FastifyRepl
   };
 }
 
-// Middleware to require specific org access
-export function requireOrg(request: FastifyRequest, reply: FastifyReply) {
-  const orgId = (request.params as Record<string, string>).organizationId
-    || (request.body as Record<string, string>)?.organization_id
-    || request.headers["x-organization-id"] as string;
-
-  if (!orgId) {
-    return reply.status(400).send({ error: "Missing organization ID" });
-  }
-
-  const membership = request.user.memberships.find(
-    (m: { organization_id: string }) => m.organization_id === orgId
-  );
-
-  if (!membership) {
-    return reply.status(403).send({ error: "Not a member of this organization" });
-  }
-
-  request.organizationId = orgId;
-  request.userRole = membership.role;
-}
-
 // Augment Fastify types
 declare module "fastify" {
   interface FastifyRequest {
@@ -104,8 +87,6 @@ declare module "fastify" {
       email: string;
       memberships: Array<{ organization_id: string; role: string }>;
     };
-    organizationId: string;
-    userRole: string;
   }
 }
 ```
@@ -133,10 +114,10 @@ import type { FastifyRequest, FastifyReply } from "fastify";
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET;
 
 export async function webhookVerifyMiddleware(request: FastifyRequest, reply: FastifyReply) {
-  // If no secret configured, skip verification (dev mode)
+  // Sem segredo configurado, recusa tudo: aceitar deixaria qualquer um injetar mensagens.
   if (!WEBHOOK_SECRET) {
-    request.log.warn("WEBHOOK_SECRET not set — skipping webhook verification");
-    return;
+    request.log.error("WEBHOOK_SECRET not set — rejecting webhook");
+    return reply.status(500).send({ error: "Webhook secret not configured" });
   }
 
   const apiKey = request.headers["apikey"] as string
@@ -199,9 +180,12 @@ export async function createInstance(instanceName: string, webhookUrl: string) {
       instanceName,
       integration: "WHATSAPP-BAILEYS",
       webhook: {
+        enabled: true,
         url: webhookUrl,
-        webhookByEvents: false,
-        webhookBase64: false,
+        // A Evolution só manda o segredo se ele for configurado aqui; sem isso o webhook responde 401.
+        headers: { apikey: process.env.WEBHOOK_SECRET },
+        byEvents: false,
+        base64: false,
         events: ["MESSAGES_UPSERT"],
       },
     }),
@@ -288,13 +272,13 @@ export async function ensureConversation(params: EnsureConversationParams) {
   );
 
   // Find existing open conversation
-  const existing = await findOpenConversation(db, contact.id, params.agentId);
+  const existing = await findOpenConversation(db, contact.id, params.agentId, params.instanceId);
 
   if (existing) {
     return { conversation: existing, contact, isNew: false };
   }
 
-  // Create new conversation
+  // Create new conversation (se outra mensagem criou a mesma ao mesmo tempo, devolve a existente)
   const conversation = await createConversation(db, {
     organization_id: params.organizationId,
     agent_id: params.agentId,
@@ -325,7 +309,7 @@ export async function setHumanTakeover(conversationId: string, takeover: boolean
 Criar `apps/api/src/services/message.service.ts`:
 ```typescript
 import { getAdminClient } from "@awave-agente/database";
-import { createMessage, messageExistsByEvolutionId } from "@awave-agente/database";
+import { createMessage, getMessageByEvolutionId } from "@awave-agente/database";
 import { updateConversation } from "@awave-agente/database";
 import type { MessageRole, MediaType } from "@awave-agente/shared";
 
@@ -343,12 +327,11 @@ interface SaveMessageParams {
 export async function saveMessage(params: SaveMessageParams) {
   const db = getAdminClient();
 
-  // Idempotency check
+  // Idempotency check: webhook repetido devolve a mensagem já salva. Quem chama enfileira de novo,
+  // e o jobId evita o job duplicado. Assim a mensagem não se perde se o Redis falhou na primeira vez.
   if (params.evolutionMessageId) {
-    const exists = await messageExistsByEvolutionId(db, params.evolutionMessageId);
-    if (exists) {
-      return null; // Already processed
-    }
+    const existing = await getMessageByEvolutionId(db, params.conversationId, params.evolutionMessageId);
+    if (existing) return existing;
   }
 
   const message = await createMessage(db, {
@@ -391,7 +374,7 @@ Criar `apps/api/src/services/knowledge.service.ts`:
 ```typescript
 import { getAdminClient } from "@awave-agente/database";
 import { createDocument } from "@awave-agente/database";
-import { getProcessDocumentQueue } from "@awave-agente/queue";
+import { getProcessDocumentQueue, withRedisTimeout } from "@awave-agente/queue";
 import { MAX_DOCUMENT_SIZE_BYTES, ALLOWED_DOCUMENT_TYPES } from "@awave-agente/shared";
 import type { DocumentFileType } from "@awave-agente/shared";
 
@@ -430,17 +413,13 @@ export async function uploadDocument(params: UploadDocumentParams) {
 
   if (storageError) throw storageError;
 
-  const { data: urlData } = db.storage
-    .from("knowledge-documents")
-    .getPublicUrl(storagePath);
-
   // Create document record
   const document = await createDocument(db, {
     organization_id: organizationId,
     agent_id: agentId,
     title,
     file_name: fileName,
-    file_url: urlData.publicUrl,
+    file_url: storagePath, // bucket privado: guarda o caminho, e o worker baixa com service_role
     file_type: fileType,
     file_size_bytes: fileBuffer.length,
     status: "processing",
@@ -448,11 +427,13 @@ export async function uploadDocument(params: UploadDocumentParams) {
 
   // Enqueue processing job
   const queue = getProcessDocumentQueue();
-  await queue.add("process-document", {
-    documentId: document.id,
-    organizationId,
-    agentId,
-  });
+  await withRedisTimeout(
+    queue.add("process-document", {
+      documentId: document.id,
+      organizationId,
+      agentId,
+    })
+  );
 
   return document;
 }
@@ -477,7 +458,7 @@ git commit -m "feat(api): add knowledge service with document upload and queue i
 
 Criar `apps/api/src/lib/queue.ts`:
 ```typescript
-import { getProcessMessageQueue, getSendMessageQueue } from "@awave-agente/queue";
+import { getProcessMessageQueue, getSendMessageQueue, withRedisTimeout } from "@awave-agente/queue";
 
 export function enqueueProcessMessage(data: {
   conversationId: string;
@@ -486,7 +467,7 @@ export function enqueueProcessMessage(data: {
   organizationId: string;
 }) {
   const queue = getProcessMessageQueue();
-  return queue.add("process-message", data);
+  return withRedisTimeout(queue.add("process-message", data, { jobId: data.messageId }));
 }
 
 export function enqueueSendMessage(data: {
@@ -498,7 +479,7 @@ export function enqueueSendMessage(data: {
   organizationId: string;
 }) {
   const queue = getSendMessageQueue();
-  return queue.add("send-message", data);
+  return withRedisTimeout(queue.add("send-message", data, { jobId: data.messageId }));
 }
 ```
 
@@ -574,14 +555,16 @@ export default async function evolutionWebhookRoutes(app: FastifyInstance) {
 
       const instanceId = payload.instance;
       const evolutionMessageId = payload.data.key.id;
-      const phone = payload.data.key.remoteJid.replace("@s.whatsapp.net", "");
+      // Contato em modo LID: remoteJid vem como "...@lid" e o telefone real em remoteJidAlt.
+      const { remoteJid, remoteJidAlt } = payload.data.key;
+      const phone = (remoteJid.endsWith("@lid") && remoteJidAlt ? remoteJidAlt : remoteJid)
+        .replace("@s.whatsapp.net", "");
       const contactName = payload.data.pushName || null;
 
       // Look up instance
-      let instance;
-      try {
-        instance = await getInstanceByInstanceId(getAdminClient(), instanceId);
-      } catch {
+      // Falha do banco não é tratada aqui: vira erro 500 e a Evolution tenta de novo.
+      const instance = await getInstanceByInstanceId(getAdminClient(), instanceId);
+      if (!instance) {
         request.log.warn({ instanceId }, "Unknown Evolution instance");
         return reply.status(200).send({ ok: true, skipped: "unknown_instance" });
       }
@@ -617,11 +600,6 @@ export default async function evolutionWebhookRoutes(app: FastifyInstance) {
         content,
         mediaType: mediaType as any,
       });
-
-      // If message was already processed (duplicate webhook), skip
-      if (!message) {
-        return reply.status(200).send({ ok: true, skipped: "duplicate" });
-      }
 
       // If human takeover is active, don't enqueue for LLM processing
       if (conversation.is_human_takeover) {
@@ -664,7 +642,7 @@ import type { FastifyInstance } from "fastify";
 import { sendMessageSchema } from "@awave-agente/shared";
 import { getAdminClient, getConversationById } from "@awave-agente/database";
 import { getInstanceById } from "@awave-agente/database";
-import { authMiddleware, requireOrg } from "../../middleware/auth";
+import { authMiddleware } from "../../middleware/auth";
 import { saveMessage } from "../../services/message.service";
 import { enqueueSendMessage } from "../../lib/queue";
 
@@ -694,6 +672,11 @@ export default async function messageSendRoutes(app: FastifyInstance) {
         return reply.status(403).send({ error: "Access denied" });
       }
 
+      // A instância pode ter sido apagada; a conversa continua como histórico
+      if (!conversation.evolution_instance_id) {
+        return reply.status(409).send({ error: "WhatsApp instance was removed" });
+      }
+
       // Save human agent message
       const message = await saveMessage({
         conversationId: conversation_id,
@@ -702,10 +685,6 @@ export default async function messageSendRoutes(app: FastifyInstance) {
         role: "human_agent",
         content,
       });
-
-      if (!message) {
-        return reply.status(500).send({ error: "Failed to save message" });
-      }
 
       // Get instance for sending
       const instance = await getInstanceById(db, conversation.evolution_instance_id);
@@ -973,7 +952,7 @@ export default async function knowledgeDocumentRoutes(app: FastifyInstance) {
       if (!membership) return reply.status(403).send({ error: "Access denied" });
 
       const db = getAdminClient();
-      const documents = await getDocumentsByAgent(db, agentId);
+      const documents = await getDocumentsByAgent(db, organizationId, agentId);
       return documents;
     }
   );
@@ -1054,7 +1033,7 @@ export default async function knowledgeFaqRoutes(app: FastifyInstance) {
       if (!membership) return reply.status(403).send({ error: "Access denied" });
 
       const db = getAdminClient();
-      const faqs = await getFaqsByAgent(db, agentId);
+      const faqs = await getFaqsByAgent(db, organizationId, agentId);
       return faqs;
     }
   );
@@ -1086,26 +1065,38 @@ export default async function knowledgeFaqRoutes(app: FastifyInstance) {
   );
 
   // Update FAQ
-  app.patch<{ Params: { faqId: string } }>(
-    "/faqs/:faqId",
+  app.patch<{ Params: { organizationId: string; faqId: string } }>(
+    "/organizations/:organizationId/faqs/:faqId",
     async (request, reply) => {
+      const { organizationId, faqId } = request.params;
+      const membership = request.user.memberships.find(
+        (m) => m.organization_id === organizationId && m.role !== "agent"
+      );
+      if (!membership) return reply.status(403).send({ error: "Admin access required" });
+
       const parseResult = updateFaqSchema.safeParse(request.body);
       if (!parseResult.success) {
         return reply.status(400).send({ error: parseResult.error.issues });
       }
 
       const db = getAdminClient();
-      const faq = await updateFaq(db, request.params.faqId, parseResult.data);
+      const faq = await updateFaq(db, organizationId, faqId, parseResult.data);
       return faq;
     }
   );
 
   // Delete FAQ
-  app.delete<{ Params: { faqId: string } }>(
-    "/faqs/:faqId",
+  app.delete<{ Params: { organizationId: string; faqId: string } }>(
+    "/organizations/:organizationId/faqs/:faqId",
     async (request, reply) => {
+      const { organizationId, faqId } = request.params;
+      const membership = request.user.memberships.find(
+        (m) => m.organization_id === organizationId && m.role !== "agent"
+      );
+      if (!membership) return reply.status(403).send({ error: "Admin access required" });
+
       const db = getAdminClient();
-      await deleteFaq(db, request.params.faqId);
+      await deleteFaq(db, organizationId, faqId);
       return reply.status(204).send();
     }
   );
@@ -1124,62 +1115,41 @@ git commit -m "feat(api): add knowledge routes for document upload and FAQ manag
 ### Task 10: Register All Routes in Server
 
 **Files:**
-- Modify: `apps/api/src/server.ts`
+- Modify: `apps/api/src/app.ts`
 
-- [ ] **Step 1: Atualizar server.ts com registro de todas as rotas**
+O `server.ts` só lê o `.env` da raiz (`import "./env"`) e liga o servidor. Não altere: as rotas entram no `app.ts`.
 
-Substituir conteúdo de `apps/api/src/server.ts`:
+- [ ] **Step 1: Registrar as rotas em app.ts**
+
+Em `apps/api/src/app.ts`, adicionar os imports:
 ```typescript
-import "dotenv/config";
-import Fastify from "fastify";
-import cors from "@fastify/cors";
 import evolutionWebhookRoutes from "./routes/webhooks/evolution";
 import messageSendRoutes from "./routes/messages/send";
 import instanceRoutes from "./routes/instances/index";
 import knowledgeDocumentRoutes from "./routes/knowledge/documents";
 import knowledgeFaqRoutes from "./routes/knowledge/faqs";
-
-const server = Fastify({ logger: true });
-
-// Plugins
-server.register(cors, { origin: true });
-
-// Health check
-server.get("/health", async () => {
-  return { status: "ok", timestamp: new Date().toISOString() };
-});
-
-// Routes
-server.register(evolutionWebhookRoutes);
-server.register(messageSendRoutes);
-server.register(instanceRoutes);
-server.register(knowledgeDocumentRoutes);
-server.register(knowledgeFaqRoutes);
-
-// Start
-const start = async () => {
-  const port = parseInt(process.env.API_PORT || "3001", 10);
-  await server.listen({ port, host: "0.0.0.0" });
-  server.log.info(`API server running on port ${port}`);
-};
-
-start().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
 ```
 
-- [ ] **Step 2: Verificar tipagem**
+E, logo antes de `return app;`:
+```typescript
+  app.register(evolutionWebhookRoutes);
+  app.register(messageSendRoutes);
+  app.register(instanceRoutes);
+  app.register(knowledgeDocumentRoutes);
+  app.register(knowledgeFaqRoutes);
+```
+
+- [ ] **Step 2: Verificar tipagem e testes**
 
 ```bash
-cd apps/api && pnpm typecheck
+cd apps/api && pnpm typecheck && pnpm test
 ```
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add apps/api/src/server.ts
-git commit -m "feat(api): register all routes in server bootstrap"
+git add apps/api/src/app.ts
+git commit -m "feat(api): register all routes in app"
 ```
 
 ---

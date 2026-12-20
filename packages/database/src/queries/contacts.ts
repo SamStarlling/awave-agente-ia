@@ -14,8 +14,9 @@ export async function upsertContact(
       {
         organization_id: organizationId,
         phone,
-        name,
-        photo_url: photoUrl,
+        // Só envia o que veio preenchido: um campo nulo apagaria o valor já salvo.
+        ...(name !== null && { name }),
+        ...(photoUrl !== null && { photo_url: photoUrl }),
       },
       { onConflict: "organization_id,phone" }
     )

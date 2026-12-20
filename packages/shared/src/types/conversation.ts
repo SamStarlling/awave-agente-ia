@@ -3,8 +3,8 @@ export type ConversationStatus = "open" | "waiting" | "resolved" | "closed";
 export interface Conversation {
   id: string;
   organization_id: string;
-  agent_id: string;
-  evolution_instance_id: string;
+  agent_id: string | null;
+  evolution_instance_id: string | null;
   contact_id: string;
   status: ConversationStatus;
   is_human_takeover: boolean;
@@ -20,7 +20,7 @@ export interface ConversationNote {
   id: string;
   conversation_id: string;
   organization_id: string;
-  user_id: string;
+  user_id: string | null;
   content: string;
   created_at: string;
   updated_at: string;

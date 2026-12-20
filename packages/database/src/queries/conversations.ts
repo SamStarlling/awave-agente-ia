@@ -34,13 +34,15 @@ export async function getConversationById(client: SupabaseClient, id: string) {
 export async function findOpenConversation(
   client: SupabaseClient,
   contactId: string,
-  agentId: string
+  agentId: string,
+  instanceId: string
 ) {
   const { data, error } = await client
     .from("conversations")
     .select("*")
     .eq("contact_id", contactId)
     .eq("agent_id", agentId)
+    .eq("evolution_instance_id", instanceId)
     .in("status", ["open", "waiting"])
     .order("created_at", { ascending: false })
     .limit(1)
@@ -58,6 +60,13 @@ export async function createConversation(
     .insert(conversation)
     .select()
     .single();
+
+  // 23505: outra mensagem do mesmo contato abriu a conversa primeiro (idx_conversations_one_open).
+  const { contact_id, agent_id, evolution_instance_id } = conversation;
+  if (error?.code === "23505" && agent_id && evolution_instance_id) {
+    const existing = await findOpenConversation(client, contact_id, agent_id, evolution_instance_id);
+    if (existing) return existing;
+  }
   if (error) throw error;
   return data as Conversation;
 }
@@ -77,15 +86,22 @@ export async function updateConversation(
   return data as Conversation;
 }
 
+// Atendimentos humanos sem atividade há mais de timeoutMs: nem início nem resposta humana recente.
 export async function getExpiredTakeovers(client: SupabaseClient, timeoutMs: number) {
-  const cutoff = new Date(Date.now() - timeoutMs).toISOString();
+  const cutoff = Date.now() - timeoutMs;
   const { data, error } = await client
     .from("conversations")
-    .select("*")
+    .select("*, messages(created_at)")
     .eq("is_human_takeover", true)
-    .lt("human_takeover_at", cutoff);
+    .lt("human_takeover_at", new Date(cutoff).toISOString())
+    .eq("messages.role", "human_agent")
+    .order("created_at", { referencedTable: "messages", ascending: false })
+    .limit(1, { referencedTable: "messages" });
   if (error) throw error;
-  return data as Conversation[];
+
+  return (data as Array<Conversation & { messages: Array<{ created_at: string }> }>)
+    .filter(({ messages: [last] }) => !last || Date.parse(last.created_at) < cutoff)
+    .map(({ messages, ...conversation }): Conversation => conversation);
 }
 
 export async function addConversationNote(

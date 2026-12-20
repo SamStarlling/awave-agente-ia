@@ -364,6 +364,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Eye, EyeOff, Save } from "lucide-react";
+import { setOrganizationSecret } from "@awave-agente/database";
 import type { LLMProvider } from "@awave-agente/shared";
 
 const PROVIDERS: { id: LLMProvider; name: string; placeholder: string }[] = [
@@ -377,6 +378,8 @@ export default function SettingsPage() {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [apiKeys, setApiKeys] = useState<Record<string, string>>({});
+  // A chave salva nunca volta ao navegador; só sabemos quais providers têm uma.
+  const [configured, setConfigured] = useState<string[]>([]);
   const [showKeys, setShowKeys] = useState<Record<string, boolean>>({});
   const [savingKeys, setSavingKeys] = useState(false);
 
@@ -391,14 +394,11 @@ export default function SettingsPage() {
     const supabase = createClient();
     const { data } = await supabase
       .from("organization_secrets")
-      .select("provider, encrypted_key")
+      .select("provider")
       .eq("organization_id", currentOrg.id);
 
-    const keys: Record<string, string> = {};
-    (data || []).forEach((s: any) => {
-      keys[s.provider] = s.encrypted_key;
-    });
-    setApiKeys(keys);
+    setConfigured((data || []).map((s) => s.provider));
+    setApiKeys({});
   };
 
   const handleSaveName = async () => {
@@ -419,28 +419,21 @@ export default function SettingsPage() {
     const supabase = createClient();
     const key = apiKeys[provider];
 
-    if (!key) {
-      // Delete existing
-      await supabase
-        .from("organization_secrets")
-        .delete()
-        .eq("organization_id", currentOrg.id)
-        .eq("provider", provider);
-    } else {
-      // Upsert
-      await supabase
-        .from("organization_secrets")
-        .upsert(
-          {
-            organization_id: currentOrg.id,
-            provider,
-            encrypted_key: key,
-          },
-          { onConflict: "organization_id,provider" }
-        );
-    }
+    if (key) await setOrganizationSecret(supabase, currentOrg.id, provider, key);
 
+    await fetchApiKeys();
     setSavingKeys(false);
+  };
+
+  const handleRemoveApiKey = async (provider: LLMProvider) => {
+    if (!currentOrg || !confirm("Remover esta chave?")) return;
+    const supabase = createClient();
+    await supabase
+      .from("organization_secrets")
+      .delete()
+      .eq("organization_id", currentOrg.id)
+      .eq("provider", provider);
+    await fetchApiKeys();
   };
 
   if (!currentOrg) return <div>Carregando...</div>;
@@ -497,7 +490,11 @@ export default function SettingsPage() {
                     onChange={(e) =>
                       setApiKeys((prev) => ({ ...prev, [provider.id]: e.target.value }))
                     }
-                    placeholder={provider.placeholder}
+                    placeholder={
+                      configured.includes(provider.id)
+                        ? "Chave salva. Digite outra para substituir"
+                        : provider.placeholder
+                    }
                   />
                   <button
                     type="button"
@@ -516,10 +513,15 @@ export default function SettingsPage() {
                 <Button
                   variant="outline"
                   onClick={() => handleSaveApiKey(provider.id)}
-                  disabled={savingKeys}
+                  disabled={savingKeys || !apiKeys[provider.id]}
                 >
                   Salvar
                 </Button>
+                {configured.includes(provider.id) && (
+                  <Button variant="ghost" onClick={() => handleRemoveApiKey(provider.id)}>
+                    Remover
+                  </Button>
+                )}
               </div>
             </div>
           ))}

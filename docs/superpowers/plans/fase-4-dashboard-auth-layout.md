@@ -714,6 +714,7 @@ Criar `apps/web/src/app/(dashboard)/onboarding/page.tsx`:
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { createOrganization } from "@awave-agente/database";
 import { createClient } from "@/lib/supabase/client";
 import { useOrganization } from "@/providers/organization-provider";
 import { Button } from "@/components/ui/button";
@@ -740,33 +741,8 @@ export default function OnboardingPage() {
     setLoading(true);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("Not authenticated");
-
-      // Create organization
-      const { data: org, error: orgError } = await supabase
-        .from("organizations")
-        .insert({
-          name,
-          slug,
-          plan: "free",
-          settings: { max_documents: 100, max_agents: 5, max_instances: 3 },
-        })
-        .select()
-        .single();
-
-      if (orgError) throw orgError;
-
-      // Add user as owner
-      const { error: memberError } = await supabase
-        .from("organization_members")
-        .insert({
-          organization_id: org.id,
-          user_id: user.id,
-          role: "owner",
-        });
-
-      if (memberError) throw memberError;
+      // A função do banco cria a empresa e torna o usuário logado o dono
+      await createOrganization(supabase, { name, slug });
 
       await refetch();
       router.push("/inbox");

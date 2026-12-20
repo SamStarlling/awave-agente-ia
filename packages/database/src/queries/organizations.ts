@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Organization, OrganizationMember, OrganizationInvitation } from "@awave-agente/shared";
+import type { LLMProvider, Organization, OrganizationMember, OrganizationInvitation } from "@awave-agente/shared";
 
 export async function getOrganizationById(client: SupabaseClient, id: string) {
   const { data, error } = await client
@@ -39,26 +39,11 @@ export async function getUserOrganizations(client: SupabaseClient, userId: strin
   return data;
 }
 
-export async function createOrganization(
-  client: SupabaseClient,
-  org: Pick<Organization, "name" | "slug" | "plan" | "settings">,
-  userId: string
-) {
-  const { data: orgData, error: orgError } = await client
-    .from("organizations")
-    .insert(org)
-    .select()
-    .single();
-  if (orgError) throw orgError;
-
-  const { error: memberError } = await client.from("organization_members").insert({
-    organization_id: orgData.id,
-    user_id: userId,
-    role: "owner",
-  });
-  if (memberError) throw memberError;
-
-  return orgData as Organization;
+// Exige o cliente do usuário logado: a função do banco cria a empresa e o torna dono.
+export async function createOrganization(client: SupabaseClient, org: Pick<Organization, "name" | "slug">) {
+  const { data, error } = await client.rpc("create_organization", { org_name: org.name, org_slug: org.slug });
+  if (error) throw error;
+  return data as Organization;
 }
 
 export async function createInvitation(
@@ -73,4 +58,29 @@ export async function createInvitation(
     .single();
   if (error) throw error;
   return data as OrganizationInvitation;
+}
+
+// Cliente do usuário logado (dono ou admin). A chave vai criptografada para o Supabase Vault.
+export async function setOrganizationSecret(
+  client: SupabaseClient,
+  organizationId: string,
+  provider: LLMProvider,
+  value: string
+) {
+  const { error } = await client.rpc("set_organization_secret", {
+    org_id: organizationId,
+    secret_provider: provider,
+    secret_value: value,
+  });
+  if (error) throw error;
+}
+
+// Só funciona com o cliente admin (API e worker).
+export async function getOrganizationSecret(client: SupabaseClient, organizationId: string, provider: LLMProvider) {
+  const { data, error } = await client.rpc("get_organization_secret", {
+    org_id: organizationId,
+    secret_provider: provider,
+  });
+  if (error) throw error;
+  return data as string | null;
 }
