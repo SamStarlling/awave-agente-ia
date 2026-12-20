@@ -53,3 +53,8 @@ export async function getMessageByEvolutionId(
   if (error) throw error;
   return data as Message | null;
 }
+
+export async function deleteMessage(client: SupabaseClient, id: string) {
+  const { error } = await client.from("messages").delete().eq("id", id);
+  if (error) throw error;
+}
