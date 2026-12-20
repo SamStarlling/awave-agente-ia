@@ -12,7 +12,8 @@ vi.mock("@awave-agente/shared", async (original) => {
 const queue = () => getProcessMessageQueue();
 
 afterAll(async () => {
-  await queue().obliterate({ force: true });
+  // Trava: só apaga se a troca de nome funcionou.
+  if (queue().name.startsWith("teste-")) await queue().obliterate({ force: true });
   await queue().close();
   await getRedisConnection().quit();
 });
@@ -20,6 +21,7 @@ afterAll(async () => {
 describe("process-message", () => {
   it("enfileira com 3 tentativas e backoff exponencial", async () => {
     const data = { conversationId: "c", messageId: "m", agentId: "a", organizationId: "o" };
+    expect(queue().name).toMatch(/^teste-/);
     const job = await queue().add("test", data);
     const saved = await queue().getJob(job.id!);
     expect(saved?.data).toEqual(data);
