@@ -7,19 +7,26 @@
     "build": "tsc --noEmit",
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
-    "lint": "echo 'no lint configured'"
+    "lint": "echo 'no lint configured'",
+    "test": "vitest run"
   },
   "dependencies": {
-    "bullmq": "^5.30.0",
-    "ioredis": "^5.4.0",
-    "dotenv": "^16.4.0",
-    "@awave-agente/shared": "workspace:*",
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/google": "^4.0.146",
+    "@ai-sdk/openai": "^4.0.141",
     "@awave-agente/database": "workspace:*",
     "@awave-agente/queue": "workspace:*",
-    "tsx": "^4.19.0"
+    "@awave-agente/shared": "workspace:*",
+    "ai": "^7.1.15",
+    "bullmq": "^5.30.0",
+    "dotenv": "^16.4.0",
+    "ioredis": "^5.4.0",
+    "tsx": "^4.19.0",
+    "zod": "^4.6.6"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "typescript": "^5.7.0",
-    "@types/node": "^22.0.0"
+    "vitest": "^4.1.12"
   }
 }
