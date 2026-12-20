@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
-import { toast } from "sonner";
 import { ChatPanel } from "@/components/inbox/chat-panel";
 import { ConversationList } from "@/components/inbox/conversation-list";
+import { RealtimeWarning } from "@/components/inbox/realtime-warning";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -14,7 +15,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { createLatest, filterConversations, STATUS_LABELS, type InboxConversation } from "@/lib/inbox";
+import {
+  coalesce,
+  createLatest,
+  filterConversations,
+  STATUS_LABELS,
+  type InboxConversation,
+} from "@/lib/inbox";
 import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -37,6 +44,8 @@ function Inbox() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const [beginLoad] = useState(createLatest);
 
   const fetchConversations = useCallback(async () => {
@@ -56,8 +65,8 @@ function Inbox() {
     const { data, error } = await query;
     if (!isLatest()) return;
     // Numa falha, a lista que já estava na tela é mantida.
-    if (error) toast.error(`Erro ao carregar conversas: ${error.message}`, { id: "inbox-list" });
-    else setConversations(data as InboxConversation[]);
+    setLoadError(error?.message ?? null);
+    if (!error) setConversations(data as InboxConversation[]);
     setLoading(false);
   }, [orgId, statusFilter, beginLoad]);
 
@@ -65,12 +74,20 @@ function Inbox() {
     fetchConversations();
   }, [fetchConversations]);
 
+  // Cada mensagem atualiza uma conversa: uma rajada vira um recarregamento só.
+  const refetchSoon = useMemo(() => coalesce(fetchConversations, 300), [fetchConversations]);
+  useEffect(() => refetchSoon.cancel, [refetchSoon]);
+
   useRealtime({
     table: "conversations",
     filter: `organization_id=eq.${orgId}`,
-    onInsert: fetchConversations,
-    onUpdate: fetchConversations,
-    onSubscribed: fetchConversations,
+    onInsert: refetchSoon,
+    onUpdate: refetchSoon,
+    onSubscribed: () => {
+      setOffline(false);
+      fetchConversations();
+    },
+    onError: () => setOffline(true),
     enabled: !!orgId,
   });
 
@@ -93,7 +110,15 @@ function Inbox() {
               className="pl-8"
             />
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
+          <Select
+            value={statusFilter}
+            onValueChange={(value) => {
+              // A lista do filtro anterior não vale para o novo, mesmo que a consulta falhe.
+              setConversations([]);
+              setLoading(true);
+              setStatusFilter(value);
+            }}
+          >
             <SelectTrigger className="w-full" aria-label="Filtrar status">
               <SelectValue />
             </SelectTrigger>
@@ -105,11 +130,20 @@ function Inbox() {
             </SelectContent>
           </Select>
         </div>
+        {offline && <RealtimeWarning />}
         <div className="flex-1 overflow-y-auto">
+          {loadError && (
+            <div className="space-y-2 border-b p-4">
+              <p role="alert" className="text-sm text-destructive">
+                Erro ao carregar conversas: {loadError}
+              </p>
+              <Button variant="outline" size="sm" onClick={fetchConversations}>Tentar de novo</Button>
+            </div>
+          )}
           {loading ? (
             <p className="p-4 text-sm text-muted-foreground">Carregando...</p>
           ) : filtered.length === 0 ? (
-            <p className="p-4 text-sm text-muted-foreground">Nenhuma conversa encontrada.</p>
+            !loadError && <p className="p-4 text-sm text-muted-foreground">Nenhuma conversa encontrada.</p>
           ) : (
             <ConversationList
               conversations={filtered}

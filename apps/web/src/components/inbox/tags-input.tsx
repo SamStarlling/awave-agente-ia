@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +18,9 @@ export function TagsInput({ conversationId, tags, onUpdate }: TagsInputProps) {
   const [input, setInput] = useState("");
   // Uma gravação por vez: a lista é enviada inteira e só muda depois do onUpdate.
   const [saving, setSaving] = useState(false);
+  // O que já foi gravado vale mesmo que o recarregamento da conversa falhe.
+  const [saved, setSaved] = useState(tags);
+  useEffect(() => setSaved(tags), [tags]);
 
   const save = async (next: () => string[] | null) => {
     if (saving) return false;
@@ -26,6 +29,7 @@ export function TagsInput({ conversationId, tags, onUpdate }: TagsInputProps) {
       if (!newTags) return false;
       setSaving(true);
       await updateConversation(createClient(), conversationId, { tags: newTags });
+      setSaved(newTags);
       await onUpdate();
       return true;
     } catch (err) {
@@ -37,20 +41,20 @@ export function TagsInput({ conversationId, tags, onUpdate }: TagsInputProps) {
   };
 
   const handleAdd = async () => {
-    if (await save(() => addTag(tags, input))) setInput("");
+    if (await save(() => addTag(saved, input))) setInput("");
   };
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-1">
-        {tags.map((tag) => (
+        {saved.map((tag) => (
           <Badge key={tag} variant="secondary" className="max-w-full gap-1">
             <span className="truncate">{tag}</span>
             <button
               type="button"
               aria-label={`Remover tag ${tag}`}
               disabled={saving}
-              onClick={() => save(() => tags.filter((t) => t !== tag))}
+              onClick={() => save(() => saved.filter((t) => t !== tag))}
             >
               <X className="h-3 w-3" />
             </button>

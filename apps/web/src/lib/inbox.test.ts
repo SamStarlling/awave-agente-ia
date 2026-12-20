@@ -1,13 +1,18 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Message } from "@awave-agente/shared";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   addTag,
+  coalesce,
+  createDraftStore,
   createLatest,
   filterConversations,
+  isNearBottom,
   MAX_TAGS,
   memberLabel,
   mergeMessages,
+  sendErrorMessage,
+  syncMessages,
   takeoverPatch,
   updateConversation,
   type InboxConversation,
@@ -112,5 +117,73 @@ describe("updateConversation", () => {
         status: "open",
       })
     ).rejects.toThrow("outra conversa");
+  });
+});
+
+describe("syncMessages", () => {
+  const a = message("a", "2026-01-01T10:00:01Z");
+  const b = message("b", "2026-01-01T10:00:02Z");
+  const c = message("c", "2026-01-01T10:00:03Z");
+  const ids = (list: Message[]) => list.map((m) => m.id);
+
+  it("tira o que foi apagado no banco e mantém o que chegou durante a consulta", () => {
+    // "b" já estava na tela e sumiu do banco; "c" chegou depois que a consulta saiu.
+    expect(ids(syncMessages([a, b, c], [a], new Set(["a", "b"]), new Set()))).toEqual(["a", "c"]);
+  });
+
+  it("não ressuscita a mensagem apagada que a consulta antiga ainda trouxe", () => {
+    expect(ids(syncMessages([a], [a, b], new Set(["a"]), new Set(["b"])))).toEqual(["a"]);
+  });
+});
+
+describe("isNearBottom", () => {
+  it("considera perto do fim até 100px", () => {
+    expect(isNearBottom({ scrollTop: 500, scrollHeight: 1000, clientHeight: 400 })).toBe(true);
+    expect(isNearBottom({ scrollTop: 300, scrollHeight: 1000, clientHeight: 400 })).toBe(false);
+  });
+});
+
+describe("sendErrorMessage", () => {
+  it("traduz os erros da API e não repassa texto desconhecido em inglês", () => {
+    expect(sendErrorMessage(new Error("WhatsApp instance was removed"))).toContain("removida");
+    expect(sendErrorMessage(new Error("Invalid or expired token"))).toContain("sessão");
+    expect(sendErrorMessage(new TypeError("Failed to fetch"))).toContain("conexão");
+    expect(sendErrorMessage(new Error("Internal Server Error"))).toBe("Erro no servidor. Tente de novo.");
+  });
+});
+
+describe("coalesce", () => {
+  it("junta uma rajada em uma chamada, sem adiar para sempre", () => {
+    vi.useFakeTimers();
+    const fn = vi.fn();
+    const run = coalesce(fn, 300);
+    run();
+    vi.advanceTimersByTime(200);
+    run();
+    vi.advanceTimersByTime(100);
+    expect(fn).toHaveBeenCalledTimes(1);
+    run();
+    run.cancel();
+    vi.advanceTimersByTime(300);
+    expect(fn).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});
+
+describe("createDraftStore", () => {
+  it("guarda o rascunho por conversa e avisa quem assina", () => {
+    const store = createDraftStore();
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
+    store.set("1", { text: "oi" });
+    store.set("1", { sending: true });
+    expect(store.get("1")).toEqual({ text: "oi", sending: true });
+    expect(store.get("2")).toEqual({ text: "", sending: false });
+    // useSyncExternalStore exige a mesma referência enquanto nada muda.
+    expect(store.get("2")).toBe(store.get("2"));
+    expect(listener).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    store.set("1", { text: "" });
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });

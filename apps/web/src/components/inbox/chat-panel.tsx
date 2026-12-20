@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { ArrowLeft, Info, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -8,15 +8,27 @@ import type { Message } from "@awave-agente/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiFetch } from "@/lib/api";
-import { createLatest, mergeMessages, type InboxConversation } from "@/lib/inbox";
+import {
+  createDraftStore,
+  createLatest,
+  isNearBottom,
+  mergeMessages,
+  sendErrorMessage,
+  STATUS_LABELS,
+  syncMessages,
+  type InboxConversation,
+} from "@/lib/inbox";
 import { useRealtime } from "@/lib/realtime";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { MessageBubble } from "./message-bubble";
+import { RealtimeWarning } from "./realtime-warning";
 import { SidePanel } from "./side-panel";
 
 // Só as mais recentes: o Supabase corta em 1000 linhas e cortaria justamente as novas.
 const MESSAGE_LIMIT = 500;
+
+const drafts = createDraftStore();
 
 interface ChatPanelProps {
   conversationId: string;
@@ -28,31 +40,38 @@ export function ChatPanel({ conversationId, organizationId }: ChatPanelProps) {
   // undefined: carregando; null: não existe nesta organização.
   const [conversation, setConversation] = useState<InboxConversation | null | undefined>(undefined);
   const [loadError, setLoadError] = useState(false);
-  const [input, setInput] = useState("");
-  const [sending, setSending] = useState(false);
+  const getDraft = () => drafts.get(conversationId);
+  const { text: input, sending } = useSyncExternalStore(drafts.subscribe, getDraft, getDraft);
+  const [messagesOffline, setMessagesOffline] = useState(false);
+  const [conversationOffline, setConversationOffline] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const atBottomRef = useRef(true);
+  const messagesRef = useRef<Message[]>([]);
+  const deletedRef = useRef(new Set<string>());
+  const [beginMessagesLoad] = useState(createLatest);
   const [beginConversationLoad] = useState(createLatest);
 
-  // `replace` descarta da tela o que foi apagado no banco (envio que falhou).
-  const fetchMessages = useCallback(
-    async (replace = false) => {
-      const { data, error } = await createClient()
-        .from("messages")
-        .select("*")
-        .eq("conversation_id", conversationId)
-        .eq("organization_id", organizationId)
-        .order("created_at", { ascending: false })
-        .limit(MESSAGE_LIMIT);
-      if (error) {
-        // Id que não é uuid: a consulta da conversa já mostra "não encontrada".
-        if (error.code !== "22P02") toast.error(`Erro ao carregar mensagens: ${error.message}`);
-        return;
-      }
-      setMessages((prev) => mergeMessages(replace ? [] : prev, data as Message[]));
-    },
-    [conversationId, organizationId]
-  );
+  const fetchMessages = useCallback(async () => {
+    const isLatest = beginMessagesLoad();
+    const knownBefore = new Set(messagesRef.current.map((m) => m.id));
+    const { data, error } = await createClient()
+      .from("messages")
+      .select("*")
+      .eq("conversation_id", conversationId)
+      .eq("organization_id", organizationId)
+      .order("created_at", { ascending: false })
+      .limit(MESSAGE_LIMIT);
+    if (!isLatest()) return;
+    if (error) {
+      // Id que não é uuid: a consulta da conversa já mostra "não encontrada".
+      if (error.code !== "22P02") toast.error(`Erro ao carregar mensagens: ${error.message}`);
+      return;
+    }
+    setMessages((prev) =>
+      syncMessages(prev, data as Message[], knownBefore, deletedRef.current)
+    );
+  }, [conversationId, organizationId, beginMessagesLoad]);
 
   const fetchConversation = useCallback(async () => {
     const isLatest = beginConversationLoad();
@@ -77,10 +96,17 @@ export function ChatPanel({ conversationId, organizationId }: ChatPanelProps) {
     fetchConversation();
   }, [fetchMessages, fetchConversation]);
 
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  // A área de mensagens só existe depois que a conversa carrega.
+  const ready = !!conversation;
   const lastMessageId = messages.at(-1)?.id;
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "nearest" });
-  }, [lastMessageId, showDetails]);
+    const el = scrollRef.current;
+    if (el && atBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [ready, lastMessageId, showDetails]);
 
   const addMessage = useCallback((message: Message) => {
     setMessages((prev) => mergeMessages(prev, [message]));
@@ -91,7 +117,22 @@ export function ChatPanel({ conversationId, organizationId }: ChatPanelProps) {
     filter: `conversation_id=eq.${conversationId}`,
     onInsert: addMessage,
     onUpdate: addMessage,
-    onSubscribed: () => fetchMessages(),
+    onSubscribed: () => {
+      setMessagesOffline(false);
+      fetchMessages();
+    },
+    onError: () => setMessagesOffline(true),
+  });
+
+  // DELETE não aceita filtro e só traz o id: inscrição separada, e ids de outras conversas não fazem nada.
+  useRealtime<Message>({
+    table: "messages",
+    event: "DELETE",
+    onDelete: ({ id }) => {
+      if (!id) return;
+      deletedRef.current.add(id);
+      setMessages((prev) => prev.filter((m) => m.id !== id));
+    },
   });
 
   // Reflete mudanças feitas por outros, como o worker devolvendo o atendimento ao robô.
@@ -99,27 +140,31 @@ export function ChatPanel({ conversationId, organizationId }: ChatPanelProps) {
     table: "conversations",
     filter: `id=eq.${conversationId}`,
     onUpdate: fetchConversation,
-    onSubscribed: fetchConversation,
+    onSubscribed: () => {
+      setConversationOffline(false);
+      fetchConversation();
+    },
+    onError: () => setConversationOffline(true),
   });
 
   const handleSend = async () => {
     const content = input.trim();
-    if (!content || sending) return;
-    setSending(true);
+    if (!content || drafts.get(conversationId).sending) return;
+    const contact = conversation?.contacts?.name || conversation?.contacts?.phone || "o contato";
+    drafts.set(conversationId, { sending: true });
 
     try {
       await apiFetch("/messages/send", {
         method: "POST",
         body: JSON.stringify({ conversation_id: conversationId, content }),
       });
-      setInput("");
-      await fetchMessages();
+      drafts.set(conversationId, { text: "" });
+      atBottomRef.current = true;
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao enviar");
-      await fetchMessages(true);
-    } finally {
-      setSending(false);
+      toast.error(`Mensagem para ${contact} não enviada. ${sendErrorMessage(err)}`);
     }
+    await fetchMessages();
+    drafts.set(conversationId, { sending: false });
   };
 
   const backLink = (
@@ -170,11 +215,18 @@ export function ChatPanel({ conversationId, organizationId }: ChatPanelProps) {
           </Button>
         </div>
 
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        {(messagesOffline || conversationOffline) && <RealtimeWarning />}
+
+        <div
+          ref={scrollRef}
+          onScroll={(e) => {
+            atBottomRef.current = isNearBottom(e.currentTarget);
+          }}
+          className="flex-1 space-y-3 overflow-y-auto p-4"
+        >
           {messages.map((msg) => (
             <MessageBubble key={msg.id} message={msg} />
           ))}
-          <div ref={bottomRef} />
         </div>
 
         <div className="space-y-2 border-t p-4">
@@ -189,11 +241,17 @@ export function ChatPanel({ conversationId, organizationId }: ChatPanelProps) {
               </p>
             )
           )}
+          {!instanceRemoved && ["resolved", "closed"].includes(conversation.status) && (
+            <p role="status" className="text-xs text-yellow-700 dark:text-yellow-500">
+              Conversa com status “{STATUS_LABELS[conversation.status]}”: a mensagem será enviada,
+              mas ela não é reaberta e a resposta do contato entra em outra conversa.
+            </p>
+          )}
           <div className="flex gap-2">
             <Input
               aria-label="Mensagem"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => drafts.set(conversationId, { text: e.target.value })}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();

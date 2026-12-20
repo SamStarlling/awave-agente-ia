@@ -13,6 +13,8 @@ interface UseRealtimeOptions<T> {
   // Chamado quando a inscrição está ativa, inclusive ao reconectar: recarregar aqui
   // recupera o que mudou enquanto não havia conexão.
   onSubscribed?: () => void;
+  // Falha na inscrição (o cliente continua tentando; onSubscribed avisa quando voltar).
+  onError?: () => void;
   enabled?: boolean;
 }
 
@@ -27,12 +29,13 @@ export function useRealtime<T extends object>({
   onUpdate,
   onDelete,
   onSubscribed,
+  onError,
   enabled = true,
 }: UseRealtimeOptions<T>) {
   // Os callbacks ficam numa ref para não refazer a inscrição a cada render.
-  const handlers = useRef({ onInsert, onUpdate, onDelete, onSubscribed });
+  const handlers = useRef({ onInsert, onUpdate, onDelete, onSubscribed, onError });
   useEffect(() => {
-    handlers.current = { onInsert, onUpdate, onDelete, onSubscribed };
+    handlers.current = { onInsert, onUpdate, onDelete, onSubscribed, onError };
   });
 
   const waitForChanges = !!onSubscribed;
@@ -58,6 +61,7 @@ export function useRealtime<T extends object>({
       )
       .subscribe((status) => {
         if (status === "SUBSCRIBED") handlers.current.onSubscribed?.();
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") handlers.current.onError?.();
       });
 
     return () => {
