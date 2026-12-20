@@ -2,6 +2,13 @@ import { createClient } from "@/lib/supabase/client";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
+// A API manda um texto ou, na validação (400), a lista de problemas do Zod.
+function errorMessage(error: unknown) {
+  if (typeof error === "string") return error;
+  if (Array.isArray(error)) return error.map((issue) => issue?.message).filter(Boolean).join(", ");
+  return "";
+}
+
 export async function apiFetch(path: string, options: RequestInit = {}) {
   const supabase = createClient();
   const { data: { session } } = await supabase.auth.getSession();
@@ -17,7 +24,7 @@ export async function apiFetch(path: string, options: RequestInit = {}) {
 
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(body?.error || `API error: ${response.status}`);
+    throw new Error(errorMessage(body?.error) || `API error: ${response.status}`);
   }
 
   if (response.status === 204) return null;

@@ -41,4 +41,11 @@ describe("apiFetch", () => {
     stubFetch(new Response("<html>", { status: 502 }));
     await expect(apiFetch("/x")).rejects.toThrow("API error: 502");
   });
+
+  it("junta as mensagens quando a API devolve a lista de erros de validação", async () => {
+    stubFetch(Response.json({ error: [{ message: "Nome obrigatório" }, { message: "Telefone inválido" }] }, { status: 400 }));
+    await expect(apiFetch("/x")).rejects.toThrow("Nome obrigatório, Telefone inválido");
+    stubFetch(Response.json({ error: { code: 1 } }, { status: 400 }));
+    await expect(apiFetch("/x")).rejects.toThrow("API error: 400");
+  });
 });

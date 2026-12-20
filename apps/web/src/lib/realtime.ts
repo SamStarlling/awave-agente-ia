@@ -8,7 +8,8 @@ interface UseRealtimeOptions<T> {
   event?: "INSERT" | "UPDATE" | "DELETE" | "*";
   onInsert?: (payload: T) => void;
   onUpdate?: (payload: T) => void;
-  onDelete?: (payload: T) => void;
+  // DELETE só traz as colunas da chave (com RLS), e o `filter` não se aplica a ele.
+  onDelete?: (payload: Partial<T>) => void;
   enabled?: boolean;
 }
 
@@ -42,7 +43,7 @@ export function useRealtime<T extends object>({
         (payload: RealtimePostgresChangesPayload<T>) => {
           if (payload.eventType === "INSERT") handlers.current.onInsert?.(payload.new);
           if (payload.eventType === "UPDATE") handlers.current.onUpdate?.(payload.new);
-          if (payload.eventType === "DELETE") handlers.current.onDelete?.(payload.old as T);
+          if (payload.eventType === "DELETE") handlers.current.onDelete?.(payload.old);
         }
       )
       .subscribe();

@@ -11,9 +11,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 
 interface AuthFormProps {
   mode: "login" | "register";
+  notice?: string;
 }
 
-export function AuthForm({ mode }: AuthFormProps) {
+export function AuthForm({ mode, notice }: AuthFormProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -104,6 +105,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               minLength={6}
             />
           </div>
+          {notice && !error && <p role="alert" className="text-sm text-destructive">{notice}</p>}
           {error && <p className="text-sm text-destructive">{error}</p>}
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? "Carregando..." : mode === "login" ? "Entrar" : "Criar conta"}

@@ -32,6 +32,7 @@ export function OrganizationProvider({ children }: { children: React.ReactNode }
   const [error, setError] = useState<string | null>(null);
 
   const refetch = useCallback(async () => {
+    setLoading(true);
     try {
       const orgs = await loadOrganizations(createClient());
       const savedOrgId = localStorage.getItem(STORAGE_KEY);
