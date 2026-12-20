@@ -1,4 +1,4 @@
-import "dotenv/config";
+import "./env";
 import { getRedisConnection } from "@awave-agente/queue";
 
 async function main() {
