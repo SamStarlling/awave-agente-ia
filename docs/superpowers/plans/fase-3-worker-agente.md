@@ -79,7 +79,7 @@ git commit -m "feat(worker): add Redis conversation lock with TTL and retry"
 
 Criar `apps/worker/src/lib/vault.ts`:
 ```typescript
-import { getAdminClient } from "@awave-agente/database";
+import { getAdminClient, getOrganizationSecret } from "@awave-agente/database";
 import type { LLMProvider } from "@awave-agente/shared";
 
 // Cache for resolved keys (TTL: 5 minutes)
@@ -106,19 +106,11 @@ export async function resolveApiKey(
 
   // Try organization secrets
   const db = getAdminClient();
-  const { data, error } = await db
-    .from("organization_secrets")
-    .select("encrypted_key")
-    .eq("organization_id", organizationId)
-    .eq("provider", provider)
-    .maybeSingle();
+  const key = await getOrganizationSecret(db, organizationId, provider);
 
-  if (!error && data?.encrypted_key) {
-    keyCache.set(cacheKey, {
-      key: data.encrypted_key,
-      expiresAt: Date.now() + CACHE_TTL_MS,
-    });
-    return data.encrypted_key;
+  if (key) {
+    keyCache.set(cacheKey, { key, expiresAt: Date.now() + CACHE_TTL_MS });
+    return key;
   }
 
   // Fallback to global env var
@@ -210,7 +202,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import { getAdminClient, getFaqsByAgent } from "@awave-agente/database";
 
-export function createSearchFaqTool(agentId: string) {
+export function createSearchFaqTool(organizationId: string, agentId: string) {
   return tool({
     description: "Search the FAQ database for common questions and answers. Use this when the user asks a question that might have a standard answer.",
     parameters: z.object({
@@ -218,7 +210,7 @@ export function createSearchFaqTool(agentId: string) {
     }),
     execute: async ({ query }) => {
       const db = getAdminClient();
-      const faqs = await getFaqsByAgent(db, agentId);
+      const faqs = await getFaqsByAgent(db, organizationId, agentId);
 
       if (faqs.length === 0) {
         return "No FAQs configured for this agent.";
@@ -289,7 +281,7 @@ export function buildToolsForAgent(params: RegistryParams) {
   }
 
   if (toolsConfig.search_faq) {
-    tools.searchFaq = createSearchFaqTool(agentId);
+    tools.searchFaq = createSearchFaqTool(organizationId, agentId);
   }
 
   return tools;
@@ -769,21 +761,19 @@ import { Worker } from "bullmq";
 import { QUEUE_NAMES } from "@awave-agente/shared";
 import type { ProcessDocumentJobData } from "@awave-agente/queue";
 import { getRedisConnection } from "@awave-agente/queue";
-import { getAdminClient, getDocumentById, updateDocument, insertChunks } from "@awave-agente/database";
+import { getAdminClient, getDocumentById, updateDocument, replaceChunks } from "@awave-agente/database";
 import { resolveApiKey } from "../lib/vault";
 import { chunkText } from "../embeddings/chunker";
 import { generateEmbeddings } from "../embeddings/embedder";
 
-async function extractTextFromUrl(url: string): Promise<string> {
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch document: ${response.status}`);
-  }
+// O bucket é privado: file_url guarda o caminho do arquivo, baixado com service_role.
+async function extractTextFromStorage(path: string): Promise<string> {
+  const { data, error } = await getAdminClient().storage.from("knowledge-documents").download(path);
+  if (error) throw error;
 
   // For simplicity, treat all as plain text
   // In production, use pdf-parse for PDFs, mammoth for DOCX, etc.
-  const text = await response.text();
-  return text;
+  return data.text();
 }
 
 export function startProcessDocumentWorker() {
@@ -798,7 +788,7 @@ export function startProcessDocumentWorker() {
         const document = await getDocumentById(db, documentId);
 
         // Extract text
-        const text = await extractTextFromUrl(document.file_url);
+        const text = await extractTextFromStorage(document.file_url);
 
         if (!text.trim()) {
           await updateDocument(db, documentId, {
@@ -821,8 +811,9 @@ export function startProcessDocumentWorker() {
         );
 
         // Insert chunks with embeddings
-        await insertChunks(
+        await replaceChunks(
           db,
+          documentId,
           chunks.map((chunk, i) => ({
             document_id: documentId,
             organization_id: organizationId,
@@ -948,7 +939,7 @@ git commit -m "feat(worker): add takeover timeout worker with scheduled cleanup"
 
 Substituir conteudo de `apps/worker/src/index.ts`:
 ```typescript
-import "dotenv/config";
+import "./env"; // lê o .env da raiz do monorepo
 import { startProcessMessageWorker } from "./workers/process-message";
 import { startSendMessageWorker } from "./workers/send-message";
 import { startProcessDocumentWorker } from "./workers/process-document";

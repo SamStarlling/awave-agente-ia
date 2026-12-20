@@ -84,8 +84,8 @@ organizations (
   plan text, settings jsonb,
   created_at timestamptz, updated_at timestamptz
 )
--- API keys dos LLM providers são armazenadas no Supabase Vault (pgsodium)
--- Tabela auxiliar: organization_secrets (org_id, provider, encrypted_key)
+-- API keys dos LLM providers são armazenadas no Supabase Vault
+-- Tabela auxiliar: organization_secrets (org_id, provider, vault_secret_id)
 -- O Worker busca a chave do tenant via vault. Env vars globais servem como fallback
 -- para tenants que não configuraram chaves próprias (ex: plano free com chave da plataforma)
 
@@ -112,7 +112,7 @@ organization_invitations (
 organization_secrets (
   id uuid PK, organization_id uuid FK,
   provider text CHECK (openai|anthropic|google),
-  encrypted_key text,  -- via pgsodium transparent column encryption
+  vault_secret_id uuid,  -- id do segredo no Vault; grava por set_organization_secret, lê por get_organization_secret (service_role)
   created_at timestamptz, updated_at timestamptz
 )
 -- Prioridade de resolução de API key:
