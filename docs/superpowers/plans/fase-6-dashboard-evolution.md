@@ -346,7 +346,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, Trash2, LogOut } from "lucide-react";
 import Link from "next/link";
-import type { Agent, EvolutionInstance } from "@aula-agente/shared";
+import type { Agent, EvolutionInstance } from "@awave-agente/shared";
 
 export default function InstanceDetailPage() {
   const { instanceId } = useParams<{ instanceId: string }>();

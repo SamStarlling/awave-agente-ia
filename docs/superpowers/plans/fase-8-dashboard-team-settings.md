@@ -364,7 +364,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Eye, EyeOff, Save } from "lucide-react";
-import type { LLMProvider } from "@aula-agente/shared";
+import type { LLMProvider } from "@awave-agente/shared";
 
 const PROVIDERS: { id: LLMProvider; name: string; placeholder: string }[] = [
   { id: "openai", name: "OpenAI", placeholder: "sk-..." },

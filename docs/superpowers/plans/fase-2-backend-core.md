@@ -22,7 +22,7 @@
 
 Criar `apps/api/src/lib/supabase.ts`:
 ```typescript
-import { getAdminClient } from "@aula-agente/database";
+import { getAdminClient } from "@awave-agente/database";
 
 export function getSupabase() {
   return getAdminClient();
@@ -258,13 +258,13 @@ git commit -m "feat(api): add Evolution API service wrapper"
 
 Criar `apps/api/src/services/conversation.service.ts`:
 ```typescript
-import { getAdminClient } from "@aula-agente/database";
+import { getAdminClient } from "@awave-agente/database";
 import {
   findOpenConversation,
   createConversation,
   updateConversation,
-} from "@aula-agente/database";
-import { upsertContact } from "@aula-agente/database";
+} from "@awave-agente/database";
+import { upsertContact } from "@awave-agente/database";
 
 interface EnsureConversationParams {
   organizationId: string;
@@ -324,10 +324,10 @@ export async function setHumanTakeover(conversationId: string, takeover: boolean
 
 Criar `apps/api/src/services/message.service.ts`:
 ```typescript
-import { getAdminClient } from "@aula-agente/database";
-import { createMessage, messageExistsByEvolutionId } from "@aula-agente/database";
-import { updateConversation } from "@aula-agente/database";
-import type { MessageRole, MediaType } from "@aula-agente/shared";
+import { getAdminClient } from "@awave-agente/database";
+import { createMessage, messageExistsByEvolutionId } from "@awave-agente/database";
+import { updateConversation } from "@awave-agente/database";
+import type { MessageRole, MediaType } from "@awave-agente/shared";
 
 interface SaveMessageParams {
   conversationId: string;
@@ -389,11 +389,11 @@ git commit -m "feat(api): add conversation and message services"
 
 Criar `apps/api/src/services/knowledge.service.ts`:
 ```typescript
-import { getAdminClient } from "@aula-agente/database";
-import { createDocument } from "@aula-agente/database";
-import { getProcessDocumentQueue } from "@aula-agente/queue";
-import { MAX_DOCUMENT_SIZE_BYTES, ALLOWED_DOCUMENT_TYPES } from "@aula-agente/shared";
-import type { DocumentFileType } from "@aula-agente/shared";
+import { getAdminClient } from "@awave-agente/database";
+import { createDocument } from "@awave-agente/database";
+import { getProcessDocumentQueue } from "@awave-agente/queue";
+import { MAX_DOCUMENT_SIZE_BYTES, ALLOWED_DOCUMENT_TYPES } from "@awave-agente/shared";
+import type { DocumentFileType } from "@awave-agente/shared";
 
 interface UploadDocumentParams {
   organizationId: string;
@@ -477,7 +477,7 @@ git commit -m "feat(api): add knowledge service with document upload and queue i
 
 Criar `apps/api/src/lib/queue.ts`:
 ```typescript
-import { getProcessMessageQueue, getSendMessageQueue } from "@aula-agente/queue";
+import { getProcessMessageQueue, getSendMessageQueue } from "@awave-agente/queue";
 
 export function enqueueProcessMessage(data: {
   conversationId: string;
@@ -507,8 +507,8 @@ export function enqueueSendMessage(data: {
 Criar `apps/api/src/routes/webhooks/evolution.ts`:
 ```typescript
 import type { FastifyInstance } from "fastify";
-import { evolutionWebhookPayloadSchema } from "@aula-agente/shared";
-import { getAdminClient, getInstanceByInstanceId } from "@aula-agente/database";
+import { evolutionWebhookPayloadSchema } from "@awave-agente/shared";
+import { getAdminClient, getInstanceByInstanceId } from "@awave-agente/database";
 import { webhookVerifyMiddleware } from "../../middleware/webhook-verify";
 import { ensureConversation } from "../../services/conversation.service";
 import { saveMessage } from "../../services/message.service";
@@ -661,9 +661,9 @@ git commit -m "feat(api): add Evolution webhook route with idempotency and queue
 Criar `apps/api/src/routes/messages/send.ts`:
 ```typescript
 import type { FastifyInstance } from "fastify";
-import { sendMessageSchema } from "@aula-agente/shared";
-import { getAdminClient, getConversationById } from "@aula-agente/database";
-import { getInstanceById } from "@aula-agente/database";
+import { sendMessageSchema } from "@awave-agente/shared";
+import { getAdminClient, getConversationById } from "@awave-agente/database";
+import { getInstanceById } from "@awave-agente/database";
 import { authMiddleware, requireOrg } from "../../middleware/auth";
 import { saveMessage } from "../../services/message.service";
 import { enqueueSendMessage } from "../../lib/queue";
@@ -748,15 +748,15 @@ git commit -m "feat(api): add message send route for human agents"
 Criar `apps/api/src/routes/instances/index.ts`:
 ```typescript
 import type { FastifyInstance } from "fastify";
-import { createInstanceSchema, updateInstanceSchema } from "@aula-agente/shared";
-import { getAdminClient } from "@aula-agente/database";
+import { createInstanceSchema, updateInstanceSchema } from "@awave-agente/shared";
+import { getAdminClient } from "@awave-agente/database";
 import {
   getInstancesByOrganization,
   getInstanceById,
   createInstance as createInstanceRecord,
   updateInstance,
   deleteInstance as deleteInstanceRecord,
-} from "@aula-agente/database";
+} from "@awave-agente/database";
 import {
   createInstance as createEvolutionInstance,
   getInstanceStatus,
@@ -952,11 +952,11 @@ Criar `apps/api/src/routes/knowledge/documents.ts`:
 ```typescript
 import type { FastifyInstance } from "fastify";
 import multipart from "@fastify/multipart";
-import { getAdminClient } from "@aula-agente/database";
-import { getDocumentsByAgent, getDocumentById, deleteDocument } from "@aula-agente/database";
+import { getAdminClient } from "@awave-agente/database";
+import { getDocumentsByAgent, getDocumentById, deleteDocument } from "@awave-agente/database";
 import { authMiddleware } from "../../middleware/auth";
 import { uploadDocument } from "../../services/knowledge.service";
-import type { DocumentFileType } from "@aula-agente/shared";
+import type { DocumentFileType } from "@awave-agente/shared";
 
 export default async function knowledgeDocumentRoutes(app: FastifyInstance) {
   app.register(multipart, { limits: { fileSize: 50 * 1024 * 1024 } });
@@ -1035,9 +1035,9 @@ export default async function knowledgeDocumentRoutes(app: FastifyInstance) {
 Criar `apps/api/src/routes/knowledge/faqs.ts`:
 ```typescript
 import type { FastifyInstance } from "fastify";
-import { createFaqSchema, updateFaqSchema } from "@aula-agente/shared";
-import { getAdminClient } from "@aula-agente/database";
-import { getFaqsByAgent, createFaq, updateFaq, deleteFaq } from "@aula-agente/database";
+import { createFaqSchema, updateFaqSchema } from "@awave-agente/shared";
+import { getAdminClient } from "@awave-agente/database";
+import { getFaqsByAgent, createFaq, updateFaq, deleteFaq } from "@awave-agente/database";
 import { authMiddleware } from "../../middleware/auth";
 
 export default async function knowledgeFaqRoutes(app: FastifyInstance) {

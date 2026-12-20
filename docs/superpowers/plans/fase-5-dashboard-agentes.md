@@ -25,7 +25,7 @@ Criar `apps/web/src/components/agents/agent-card.tsx`:
 "use client";
 
 import Link from "next/link";
-import type { Agent } from "@aula-agente/shared";
+import type { Agent } from "@awave-agente/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Bot } from "lucide-react";
@@ -76,7 +76,7 @@ import { createClient } from "@/lib/supabase/client";
 import { AgentCard } from "@/components/agents/agent-card";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
-import type { Agent } from "@aula-agente/shared";
+import type { Agent } from "@awave-agente/shared";
 
 export default function AgentsPage() {
   const { currentOrg } = useOrganization();
@@ -170,7 +170,7 @@ Criar `apps/web/src/components/agents/agent-form.tsx`:
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { createAgentSchema } from "@aula-agente/shared";
+import { createAgentSchema } from "@awave-agente/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -401,7 +401,7 @@ import { AgentForm } from "@/components/agents/agent-form";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Trash2 } from "lucide-react";
-import type { Agent } from "@aula-agente/shared";
+import type { Agent } from "@awave-agente/shared";
 import Link from "next/link";
 
 export default function EditAgentPage() {
@@ -489,7 +489,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Upload, Trash2, FileText, Loader2 } from "lucide-react";
-import type { KnowledgeDocument } from "@aula-agente/shared";
+import type { KnowledgeDocument } from "@awave-agente/shared";
 
 interface DocumentUploadProps {
   agentId: string;
@@ -631,7 +631,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Plus, Trash2 } from "lucide-react";
-import type { KnowledgeFaq } from "@aula-agente/shared";
+import type { KnowledgeFaq } from "@awave-agente/shared";
 
 interface FaqManagerProps {
   agentId: string;
@@ -755,7 +755,7 @@ import { useParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { DocumentUpload } from "@/components/agents/document-upload";
 import { FaqManager } from "@/components/agents/faq-manager";
-import type { KnowledgeDocument, KnowledgeFaq } from "@aula-agente/shared";
+import type { KnowledgeDocument, KnowledgeFaq } from "@awave-agente/shared";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";

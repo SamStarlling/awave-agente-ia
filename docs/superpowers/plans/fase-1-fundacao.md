@@ -74,7 +74,7 @@ Criar `turbo.json`:
 Editar `package.json`:
 ```json
 {
-  "name": "aula-agente",
+  "name": "awave-agente",
   "private": true,
   "scripts": {
     "dev": "turbo dev",
@@ -82,9 +82,9 @@ Editar `package.json`:
     "lint": "turbo lint",
     "test": "turbo test",
     "typecheck": "turbo typecheck",
-    "dev:api": "turbo dev --filter=@aula-agente/api",
-    "dev:worker": "turbo dev --filter=@aula-agente/worker",
-    "dev:web": "turbo dev --filter=@aula-agente/web"
+    "dev:api": "turbo dev --filter=@awave-agente/api",
+    "dev:worker": "turbo dev --filter=@awave-agente/worker",
+    "dev:web": "turbo dev --filter=@awave-agente/web"
   },
   "devDependencies": {
     "turbo": "^2.5.0"
@@ -155,7 +155,7 @@ git commit -m "feat: initialize monorepo with turborepo and pnpm workspaces"
 
 ---
 
-### Task 2: Package `@aula-agente/shared` — Tipos, Constantes e Validações
+### Task 2: Package `@awave-agente/shared` — Tipos, Constantes e Validações
 
 **Files:**
 - Create: `packages/shared/package.json`
@@ -184,7 +184,7 @@ git commit -m "feat: initialize monorepo with turborepo and pnpm workspaces"
 Criar `packages/shared/package.json`:
 ```json
 {
-  "name": "@aula-agente/shared",
+  "name": "@awave-agente/shared",
   "version": "0.0.1",
   "private": true,
   "main": "./src/index.ts",
@@ -727,12 +727,12 @@ cd packages/shared && pnpm install && pnpm typecheck
 
 ```bash
 git add packages/shared/
-git commit -m "feat: add @aula-agente/shared package with types, schemas, and constants"
+git commit -m "feat: add @awave-agente/shared package with types, schemas, and constants"
 ```
 
 ---
 
-### Task 3: Package `@aula-agente/database` — Supabase Client + Queries
+### Task 3: Package `@awave-agente/database` — Supabase Client + Queries
 
 **Files:**
 - Create: `packages/database/package.json`
@@ -754,7 +754,7 @@ git commit -m "feat: add @aula-agente/shared package with types, schemas, and co
 Criar `packages/database/package.json`:
 ```json
 {
-  "name": "@aula-agente/database",
+  "name": "@awave-agente/database",
   "version": "0.0.1",
   "private": true,
   "main": "./src/index.ts",
@@ -765,7 +765,7 @@ Criar `packages/database/package.json`:
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.0",
-    "@aula-agente/shared": "workspace:*"
+    "@awave-agente/shared": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.0"
@@ -838,7 +838,7 @@ export function getAdminClient(): SupabaseClient {
 Criar `packages/database/src/queries/organizations.ts`:
 ```typescript
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Organization, OrganizationMember, OrganizationInvitation } from "@aula-agente/shared";
+import type { Organization, OrganizationMember, OrganizationInvitation } from "@awave-agente/shared";
 
 export async function getOrganizationById(client: SupabaseClient, id: string) {
   const { data, error } = await client
@@ -920,7 +920,7 @@ export async function createInvitation(
 Criar `packages/database/src/queries/agents.ts`:
 ```typescript
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Agent } from "@aula-agente/shared";
+import type { Agent } from "@awave-agente/shared";
 
 export async function getAgentsByOrganization(client: SupabaseClient, organizationId: string) {
   const { data, error } = await client
@@ -977,7 +977,7 @@ export async function deleteAgent(client: SupabaseClient, id: string) {
 Criar `packages/database/src/queries/contacts.ts`:
 ```typescript
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Contact } from "@aula-agente/shared";
+import type { Contact } from "@awave-agente/shared";
 
 export async function upsertContact(
   client: SupabaseClient,
@@ -1015,7 +1015,7 @@ export async function getContactById(client: SupabaseClient, id: string) {
 Criar `packages/database/src/queries/conversations.ts`:
 ```typescript
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Conversation, ConversationNote, ConversationMetrics } from "@aula-agente/shared";
+import type { Conversation, ConversationNote, ConversationMetrics } from "@awave-agente/shared";
 
 export async function getConversationsByOrganization(
   client: SupabaseClient,
@@ -1133,7 +1133,7 @@ export async function getConversationNotes(client: SupabaseClient, conversationI
 Criar `packages/database/src/queries/messages.ts`:
 ```typescript
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Message } from "@aula-agente/shared";
+import type { Message } from "@awave-agente/shared";
 
 export async function getMessagesByConversation(
   client: SupabaseClient,
@@ -1197,7 +1197,7 @@ export async function messageExistsByEvolutionId(
 Criar `packages/database/src/queries/evolution-instances.ts`:
 ```typescript
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { EvolutionInstance } from "@aula-agente/shared";
+import type { EvolutionInstance } from "@awave-agente/shared";
 
 export async function getInstancesByOrganization(client: SupabaseClient, organizationId: string) {
   const { data, error } = await client
@@ -1268,7 +1268,7 @@ export async function deleteInstance(client: SupabaseClient, id: string) {
 Criar `packages/database/src/queries/knowledge.ts`:
 ```typescript
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { KnowledgeDocument, KnowledgeFaq } from "@aula-agente/shared";
+import type { KnowledgeDocument, KnowledgeFaq } from "@awave-agente/shared";
 
 export async function getDocumentsByAgent(client: SupabaseClient, agentId: string) {
   const { data, error } = await client
@@ -1431,12 +1431,12 @@ cd packages/database && pnpm install && pnpm typecheck
 
 ```bash
 git add packages/database/
-git commit -m "feat: add @aula-agente/database package with supabase client and queries"
+git commit -m "feat: add @awave-agente/database package with supabase client and queries"
 ```
 
 ---
 
-### Task 4: Package `@aula-agente/queue` — Definições BullMQ
+### Task 4: Package `@awave-agente/queue` — Definições BullMQ
 
 **Files:**
 - Create: `packages/queue/package.json`
@@ -1451,7 +1451,7 @@ git commit -m "feat: add @aula-agente/database package with supabase client and 
 Criar `packages/queue/package.json`:
 ```json
 {
-  "name": "@aula-agente/queue",
+  "name": "@awave-agente/queue",
   "version": "0.0.1",
   "private": true,
   "main": "./src/index.ts",
@@ -1463,7 +1463,7 @@ Criar `packages/queue/package.json`:
   "dependencies": {
     "bullmq": "^5.30.0",
     "ioredis": "^5.4.0",
-    "@aula-agente/shared": "workspace:*"
+    "@awave-agente/shared": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.0"
@@ -1548,7 +1548,7 @@ export interface TakeoverTimeoutJobData {
 Criar `packages/queue/src/queues.ts`:
 ```typescript
 import { Queue } from "bullmq";
-import { QUEUE_NAMES } from "@aula-agente/shared";
+import { QUEUE_NAMES } from "@awave-agente/shared";
 import { getRedisConnection } from "./connection";
 import type {
   ProcessMessageJobData,
@@ -1646,7 +1646,7 @@ cd packages/queue && pnpm install && pnpm typecheck
 
 ```bash
 git add packages/queue/
-git commit -m "feat: add @aula-agente/queue package with BullMQ queue definitions"
+git commit -m "feat: add @awave-agente/queue package with BullMQ queue definitions"
 ```
 
 ---
@@ -2217,7 +2217,7 @@ volumes:
 Criar `apps/api/package.json`:
 ```json
 {
-  "name": "@aula-agente/api",
+  "name": "@awave-agente/api",
   "version": "0.0.1",
   "private": true,
   "scripts": {
@@ -2232,9 +2232,9 @@ Criar `apps/api/package.json`:
     "@fastify/cors": "^11.0.0",
     "@fastify/multipart": "^9.0.0",
     "dotenv": "^16.4.0",
-    "@aula-agente/shared": "workspace:*",
-    "@aula-agente/database": "workspace:*",
-    "@aula-agente/queue": "workspace:*"
+    "@awave-agente/shared": "workspace:*",
+    "@awave-agente/database": "workspace:*",
+    "@awave-agente/queue": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.0",
@@ -2313,7 +2313,7 @@ COPY packages/ packages/
 COPY apps/api/ apps/api/
 
 # Build
-RUN pnpm turbo build --filter=@aula-agente/api
+RUN pnpm turbo build --filter=@awave-agente/api
 
 WORKDIR /app/apps/api
 RUN apk add --no-cache curl
@@ -2326,7 +2326,7 @@ CMD ["node", "dist/server.js"]
 Criar `apps/worker/package.json`:
 ```json
 {
-  "name": "@aula-agente/worker",
+  "name": "@awave-agente/worker",
   "version": "0.0.1",
   "private": true,
   "scripts": {
@@ -2340,9 +2340,9 @@ Criar `apps/worker/package.json`:
     "bullmq": "^5.30.0",
     "ioredis": "^5.4.0",
     "dotenv": "^16.4.0",
-    "@aula-agente/shared": "workspace:*",
-    "@aula-agente/database": "workspace:*",
-    "@aula-agente/queue": "workspace:*"
+    "@awave-agente/shared": "workspace:*",
+    "@awave-agente/database": "workspace:*",
+    "@awave-agente/queue": "workspace:*"
   },
   "devDependencies": {
     "typescript": "^5.7.0",
@@ -2377,7 +2377,7 @@ Criar `apps/worker/tsconfig.json`:
 Criar `apps/worker/src/index.ts`:
 ```typescript
 import "dotenv/config";
-import { getRedisConnection } from "@aula-agente/queue";
+import { getRedisConnection } from "@awave-agente/queue";
 
 async function main() {
   const redis = getRedisConnection();
@@ -2451,7 +2451,7 @@ COPY packages/ packages/
 COPY apps/worker/ apps/worker/
 
 # Build
-RUN pnpm turbo build --filter=@aula-agente/worker
+RUN pnpm turbo build --filter=@awave-agente/worker
 
 WORKDIR /app/apps/worker
 COPY apps/worker/healthcheck.js .

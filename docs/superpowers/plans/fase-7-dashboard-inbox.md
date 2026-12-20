@@ -251,7 +251,7 @@ git commit -m "feat(web): add inbox conversation list with filters and realtime"
 Criar `apps/web/src/components/inbox/message-bubble.tsx`:
 ```tsx
 import { cn } from "@/lib/utils";
-import type { Message } from "@aula-agente/shared";
+import type { Message } from "@awave-agente/shared";
 
 interface MessageBubbleProps {
   message: Message;
@@ -318,7 +318,7 @@ import { MessageBubble } from "./message-bubble";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Send } from "lucide-react";
-import type { Message } from "@aula-agente/shared";
+import type { Message } from "@awave-agente/shared";
 
 interface ChatPanelProps {
   conversationId: string;
@@ -643,7 +643,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Plus } from "lucide-react";
-import type { ConversationNote } from "@aula-agente/shared";
+import type { ConversationNote } from "@awave-agente/shared";
 
 interface NotesPanelProps {
   conversationId: string;
@@ -730,7 +730,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { createClient } from "@/lib/supabase/client";
-import type { ConversationStatus } from "@aula-agente/shared";
+import type { ConversationStatus } from "@awave-agente/shared";
 
 interface SidePanelProps {
   conversation: {
@@ -869,7 +869,7 @@ import { SidePanel } from "./side-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Send } from "lucide-react";
-import type { Message } from "@aula-agente/shared";
+import type { Message } from "@awave-agente/shared";
 
 interface ChatPanelProps {
   conversationId: string;

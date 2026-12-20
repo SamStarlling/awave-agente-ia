@@ -34,10 +34,10 @@ cd apps/web && npx create-next-app@latest . --typescript --tailwind --eslint --a
 Editar `apps/web/package.json` — adicionar:
 ```json
 {
-  "name": "@aula-agente/web",
+  "name": "@awave-agente/web",
   "dependencies": {
-    "@aula-agente/shared": "workspace:*",
-    "@aula-agente/database": "workspace:*",
+    "@awave-agente/shared": "workspace:*",
+    "@awave-agente/database": "workspace:*",
     "@supabase/ssr": "^0.5.0",
     "@supabase/supabase-js": "^2.49.0"
   }
@@ -384,7 +384,7 @@ Criar `apps/web/src/providers/organization-provider.tsx`:
 
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
-import type { Organization } from "@aula-agente/shared";
+import type { Organization } from "@awave-agente/shared";
 
 interface OrganizationContextType {
   organizations: Organization[];

@@ -21,7 +21,7 @@
 
 Criar `apps/worker/src/lib/lock.ts`:
 ```typescript
-import { getRedisConnection } from "@aula-agente/queue";
+import { getRedisConnection } from "@awave-agente/queue";
 
 const LOCK_PREFIX = "lock:conversation:";
 const LOCK_TTL_MS = 60_000; // 60 seconds max lock
@@ -79,8 +79,8 @@ git commit -m "feat(worker): add Redis conversation lock with TTL and retry"
 
 Criar `apps/worker/src/lib/vault.ts`:
 ```typescript
-import { getAdminClient } from "@aula-agente/database";
-import type { LLMProvider } from "@aula-agente/shared";
+import { getAdminClient } from "@awave-agente/database";
+import type { LLMProvider } from "@awave-agente/shared";
 
 // Cache for resolved keys (TTL: 5 minutes)
 const keyCache = new Map<string, { key: string; expiresAt: number }>();
@@ -153,7 +153,7 @@ Criar `apps/worker/src/agents/tools/search-knowledge.ts`:
 ```typescript
 import { tool } from "ai";
 import { z } from "zod";
-import { getAdminClient, searchKnowledgeChunks } from "@aula-agente/database";
+import { getAdminClient, searchKnowledgeChunks } from "@awave-agente/database";
 import { createOpenAI } from "@ai-sdk/openai";
 import { embed } from "ai";
 
@@ -208,7 +208,7 @@ Criar `apps/worker/src/agents/tools/search-faq.ts`:
 ```typescript
 import { tool } from "ai";
 import { z } from "zod";
-import { getAdminClient, getFaqsByAgent } from "@aula-agente/database";
+import { getAdminClient, getFaqsByAgent } from "@awave-agente/database";
 
 export function createSearchFaqTool(agentId: string) {
   return tool({
@@ -269,7 +269,7 @@ git commit -m "feat(worker): add FAQ search tool with keyword matching"
 
 Criar `apps/worker/src/agents/tools/registry.ts`:
 ```typescript
-import type { ToolsConfig } from "@aula-agente/shared";
+import type { ToolsConfig } from "@awave-agente/shared";
 import { createSearchKnowledgeTool } from "./search-knowledge";
 import { createSearchFaqTool } from "./search-faq";
 
@@ -318,7 +318,7 @@ import { generateText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import type { Agent, LLMProvider, Message } from "@aula-agente/shared";
+import type { Agent, LLMProvider, Message } from "@awave-agente/shared";
 import { buildToolsForAgent } from "./tools/registry";
 
 interface RunAgentParams {
@@ -427,12 +427,12 @@ git commit -m "feat(worker): add agent runner with AI SDK multi-provider and too
 Criar `apps/worker/src/workers/process-message.ts`:
 ```typescript
 import { Worker } from "bullmq";
-import { QUEUE_NAMES } from "@aula-agente/shared";
-import type { ProcessMessageJobData } from "@aula-agente/queue";
-import { getRedisConnection, getSendMessageQueue } from "@aula-agente/queue";
-import { getAdminClient, getAgentById, getRecentMessages, getConversationById } from "@aula-agente/database";
-import { createMessage, updateConversation } from "@aula-agente/database";
-import { getInstanceById } from "@aula-agente/database";
+import { QUEUE_NAMES } from "@awave-agente/shared";
+import type { ProcessMessageJobData } from "@awave-agente/queue";
+import { getRedisConnection, getSendMessageQueue } from "@awave-agente/queue";
+import { getAdminClient, getAgentById, getRecentMessages, getConversationById } from "@awave-agente/database";
+import { createMessage, updateConversation } from "@awave-agente/database";
+import { getInstanceById } from "@awave-agente/database";
 import { acquireConversationLock, releaseConversationLock } from "../lib/lock";
 import { resolveApiKey } from "../lib/vault";
 import { runAgent } from "../agents/agent-runner";
@@ -566,10 +566,10 @@ git commit -m "feat(worker): add process-message worker with lock, vault, and ag
 Criar `apps/worker/src/workers/send-message.ts`:
 ```typescript
 import { Worker } from "bullmq";
-import { QUEUE_NAMES } from "@aula-agente/shared";
-import type { SendMessageJobData } from "@aula-agente/queue";
-import { getRedisConnection } from "@aula-agente/queue";
-import { getAdminClient, getInstanceById } from "@aula-agente/database";
+import { QUEUE_NAMES } from "@awave-agente/shared";
+import type { SendMessageJobData } from "@awave-agente/queue";
+import { getRedisConnection } from "@awave-agente/queue";
+import { getAdminClient, getInstanceById } from "@awave-agente/database";
 
 async function sendEvolutionText(instanceName: string, phone: string, text: string) {
   const EVOLUTION_API_URL = process.env.EVOLUTION_API_URL!;
@@ -766,10 +766,10 @@ git commit -m "feat(worker): add text chunker and embedding generator"
 Criar `apps/worker/src/workers/process-document.ts`:
 ```typescript
 import { Worker } from "bullmq";
-import { QUEUE_NAMES } from "@aula-agente/shared";
-import type { ProcessDocumentJobData } from "@aula-agente/queue";
-import { getRedisConnection } from "@aula-agente/queue";
-import { getAdminClient, getDocumentById, updateDocument, insertChunks } from "@aula-agente/database";
+import { QUEUE_NAMES } from "@awave-agente/shared";
+import type { ProcessDocumentJobData } from "@awave-agente/queue";
+import { getRedisConnection } from "@awave-agente/queue";
+import { getAdminClient, getDocumentById, updateDocument, insertChunks } from "@awave-agente/database";
 import { resolveApiKey } from "../lib/vault";
 import { chunkText } from "../embeddings/chunker";
 import { generateEmbeddings } from "../embeddings/embedder";
@@ -883,10 +883,10 @@ git commit -m "feat(worker): add process-document worker with chunking and embed
 Criar `apps/worker/src/workers/takeover-timeout.ts`:
 ```typescript
 import { Worker, type Job } from "bullmq";
-import { QUEUE_NAMES, HUMAN_TAKEOVER_TIMEOUT_MS } from "@aula-agente/shared";
-import type { TakeoverTimeoutJobData } from "@aula-agente/queue";
-import { getRedisConnection, getTakeoverTimeoutQueue } from "@aula-agente/queue";
-import { getAdminClient, getExpiredTakeovers, updateConversation } from "@aula-agente/database";
+import { QUEUE_NAMES, HUMAN_TAKEOVER_TIMEOUT_MS } from "@awave-agente/shared";
+import type { TakeoverTimeoutJobData } from "@awave-agente/queue";
+import { getRedisConnection, getTakeoverTimeoutQueue } from "@awave-agente/queue";
+import { getAdminClient, getExpiredTakeovers, updateConversation } from "@awave-agente/database";
 
 export function startTakeoverTimeoutWorker() {
   const worker = new Worker<TakeoverTimeoutJobData>(

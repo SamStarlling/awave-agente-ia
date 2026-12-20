@@ -26,7 +26,7 @@ Agente de IA para atendimento ao cliente via WhatsApp, conectado à Evolution AP
 ## Estrutura do Monorepo
 
 ```
-aula_agente/
+awave-agente/
 ├── apps/
 │   ├── api/          # Fastify server — webhooks, REST endpoints
 │   ├── worker/       # BullMQ consumers — LLM, embeddings, envio
