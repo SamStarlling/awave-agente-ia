@@ -45,7 +45,7 @@ describe("runAgent", () => {
     mocks.model = new MockLanguageModelV4({ doGenerate: async () => reply("oi") });
 
     await run(
-      [message("contact", "olá"), message("contact", "  "), message("system", "nota"), message("human_agent", "pois não")],
+      [message("contact", "olá"), message("contact", "  "), message("system", "nota"), message("contact", "", "image"), message("human_agent", "pois não")],
       message("contact", "", "audio")
     );
 
@@ -53,6 +53,7 @@ describe("runAgent", () => {
     expect(prompt.map((m: any) => [m.role, m.content[0].text ?? m.content])).toEqual([
       ["system", "Seja breve."],
       ["user", "olá"],
+      ["user", "[image]"],
       ["assistant", "pois não"],
       ["user", "[audio]"],
     ]);

@@ -27,9 +27,11 @@ export function chunkText(text: string): Chunk[] {
     if (end < text.length) {
       const breakPoints = ["\n\n", "\n", ". ", "! ", "? "];
       for (const bp of breakPoints) {
-        const lastBreak = text.lastIndexOf(bp, end);
-        if (lastBreak > start + CHUNK_SIZE / 2) {
-          end = lastBreak + bp.length;
+        // Procura só na segunda metade do trecho: lastIndexOf no texto inteiro varreria até o início.
+        const from = start + CHUNK_SIZE / 2 + 1;
+        const found = text.slice(from, end + bp.length).lastIndexOf(bp);
+        if (found !== -1) {
+          end = from + found + bp.length;
           break;
         }
       }

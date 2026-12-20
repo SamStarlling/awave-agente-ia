@@ -43,13 +43,18 @@ function createModel(provider: LLMProvider, modelName: string, apiKey: string) {
   }
 }
 
+// Mídia sem legenda vira um marcador, para a mensagem não ir vazia.
+function contentForLLM(msg: Message) {
+  return msg.content.trim() || (msg.media_type ? `[${msg.media_type}]` : "");
+}
+
 // Mensagens internas (system) e vazias não vão para o LLM.
 function formatHistoryForLLM(messages: Message[]): ModelMessage[] {
   return messages
-    .filter((msg) => msg.role !== "system" && msg.content.trim())
+    .filter((msg) => msg.role !== "system" && contentForLLM(msg))
     .map((msg) => ({
       role: msg.role === "contact" ? ("user" as const) : ("assistant" as const),
-      content: msg.content,
+      content: contentForLLM(msg),
     }));
 }
 
@@ -63,8 +68,7 @@ export async function runAgent(params: RunAgentParams): Promise<RunAgentResult> 
     instructions: agent.system_prompt || undefined,
     messages: [
       ...formatHistoryForLLM(messages),
-      // Mídia sem legenda vira um marcador, para a mensagem não ir vazia.
-      { role: "user", content: currentMessage.content.trim() || `[${currentMessage.media_type}]` },
+      { role: "user", content: contentForLLM(currentMessage) },
     ],
     tools: buildToolsForAgent({
       organizationId,

@@ -37,6 +37,18 @@ describe("registry de tools", () => {
     expect(mocks.searchKnowledgeChunks).toHaveBeenCalledWith({}, "org", "ag", [1], 5);
   });
 
+  it("falha de uma tool vira resposta neutra, sem vazar ids ao modelo", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.resolveApiKey.mockRejectedValue(new Error('No API key in organization "org"'));
+    mocks.getFaqsByAgent.mockRejectedValue({ message: "agent ag: permission denied" });
+    const tools = build(true, true);
+
+    await expect(run(tools.searchKnowledge, "x")).resolves.toBe("Knowledge base is unavailable; do not guess.");
+    await expect(run(tools.searchFaq, "x")).resolves.toBe("FAQ database is unavailable; do not guess.");
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
+
   it("a busca de FAQ ignora acentos e pontuação e não devolve FAQ sem relação", async () => {
     mocks.getFaqsByAgent.mockResolvedValue([{ question: "Qual o horário?", answer: "Das 9h às 18h" }]);
     const { searchFaq } = build(false, true);

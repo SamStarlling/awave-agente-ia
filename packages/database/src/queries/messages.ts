@@ -53,3 +53,14 @@ export async function getMessageByEvolutionId(
   if (error) throw error;
   return data as Message | null;
 }
+
+export async function getMessageById(client: SupabaseClient, conversationId: string, id: string) {
+  const { data, error } = await client
+    .from("messages")
+    .select("*")
+    .eq("conversation_id", conversationId)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data as Message | null;
+}

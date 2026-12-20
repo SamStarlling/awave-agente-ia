@@ -1,24 +1,16 @@
 import { getRedisConnection } from "@awave-agente/queue";
 
 const LOCK_PREFIX = "lock:conversation:";
-export const LOCK_TTL_MS = 60_000; // 60 seconds max lock
-const RETRY_DELAY_MS = 500;
-const MAX_RETRIES = LOCK_TTL_MS / RETRY_DELAY_MS; // espera o mesmo tempo que um lock pode durar
+const LOCK_TTL_MS = 60_000; // 60 seconds max lock
 
+// Uma tentativa só: quem não consegue adia o job, sem ocupar uma vaga do worker esperando.
 export async function acquireConversationLock(conversationId: string): Promise<string | null> {
   const redis = getRedisConnection();
   const lockKey = `${LOCK_PREFIX}${conversationId}`;
   const lockValue = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  for (let i = 0; i < MAX_RETRIES; i++) {
-    const result = await redis.set(lockKey, lockValue, "PX", LOCK_TTL_MS, "NX");
-    if (result === "OK") {
-      return lockValue;
-    }
-    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-  }
-
-  return null; // Failed to acquire lock
+  const result = await redis.set(lockKey, lockValue, "PX", LOCK_TTL_MS, "NX");
+  return result === "OK" ? lockValue : null;
 }
 
 export async function releaseConversationLock(conversationId: string, lockValue: string) {

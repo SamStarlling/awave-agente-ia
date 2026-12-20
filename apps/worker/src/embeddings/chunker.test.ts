@@ -29,6 +29,13 @@ describe("chunkText", () => {
     expect(chunks[1].metadata.start_char).toBe(chunks[0].metadata.end_char - 200);
   });
 
+  it("não varre o texto inteiro a cada trecho quando não há separador", () => {
+    const text = "a".repeat(2_000_000);
+    const start = performance.now();
+    chunkText(text);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it("não devolve trecho vazio", () => {
     expect(chunkText("")).toEqual([]);
     expect(chunkText("  \n\n ")).toEqual([]);
