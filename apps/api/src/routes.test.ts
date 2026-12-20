@@ -21,7 +21,7 @@ vi.mock("@awave-agente/database", () => {
     "createMessage", "getMessageByEvolutionId", "getInstanceByInstanceId", "getInstanceById",
     "getInstancesByOrganization", "createInstance", "updateInstance", "deleteInstance",
     "getConversationById", "createDocument", "getDocumentsByAgent", "getDocumentById",
-    "deleteDocument", "getFaqsByAgent", "createFaq", "updateFaq", "deleteFaq",
+    "deleteDocument", "getAgentById", "updateDocument", "deleteMessage", "getFaqsByAgent", "createFaq", "updateFaq", "deleteFaq",
   ];
   return {
     ...Object.fromEntries(names.map((name) => [name, vi.fn()])),
@@ -55,6 +55,7 @@ beforeEach(() => {
   db.upsertContact.mockResolvedValue({ id: "c" } as never);
   db.findOpenConversation.mockResolvedValue({ id: "conv", is_human_takeover: false } as never);
   db.createMessage.mockResolvedValue({ id: "msg" } as never);
+  db.getAgentById.mockResolvedValue({ id: ID, organization_id: ORG } as never);
 });
 
 function webhook(
@@ -114,6 +115,32 @@ describe("webhook da Evolution", () => {
   ])("lê o texto de %s", async (messageType, message) => {
     await webhook({ message, messageType });
     expect(db.createMessage.mock.calls[0]?.[1].content).toBe("veja https://x.y");
+  });
+
+  it("aceita null nos campos opcionais do payload", async () => {
+    const response = await buildApp().inject({
+      method: "POST",
+      url: "/webhooks/evolution",
+      headers: { apikey: "segredo" },
+      payload: {
+        event: "messages.upsert",
+        instance: "inst",
+        data: {
+          key: { remoteJid: "5511999999999@s.whatsapp.net", remoteJidAlt: null, fromMe: false, id: "wa1" },
+          message: { conversation: "oi", imageMessage: null, extendedTextMessage: null },
+          messageType: "conversation",
+          pushName: null,
+          messageTimestamp: null,
+        },
+      },
+    });
+    expect(response.json()).toEqual({ ok: true, messageId: "msg" });
+  });
+
+  it("não grava o LID como telefone quando o número real não vem", async () => {
+    const response = await webhook({ key: { remoteJid: "9@lid" } });
+    expect(response.json()).toMatchObject({ skipped: "lid_without_phone" });
+    expect(db.upsertContact).not.toHaveBeenCalled();
   });
 
   it("salva mas não enfileira durante o atendimento humano", async () => {
@@ -188,7 +215,71 @@ describe("autenticação e acesso", () => {
   });
 });
 
+describe("envio humano", () => {
+  it("apaga a mensagem e responde erro se o enfileiramento falhar", async () => {
+    db.getConversationById.mockResolvedValue({
+      id: ID, organization_id: ORG, evolution_instance_id: "i", contacts: { phone: "55" },
+    } as never);
+    db.getInstanceById.mockResolvedValue({ id: "i" } as never);
+    add.mockRejectedValue(new Error("redis fora"));
+    const response = await buildApp().inject({
+      method: "POST", url: "/messages/send", headers: auth, payload: { conversation_id: ID, content: "oi" },
+    });
+    expect(response.statusCode).toBe(500);
+    expect(db.deleteMessage).toHaveBeenCalledWith(expect.anything(), "msg");
+  });
+});
+
 describe("instâncias", () => {
+  const create = (instance_name: string) =>
+    buildApp().inject({
+      method: "POST", url: `/organizations/${ORG}/instances`, headers: auth, payload: { instance_name },
+    });
+
+  it("não entrega o QR code ao papel agent", async () => {
+    memberships.mockResolvedValue({ data: [{ organization_id: ORG, role: "agent" }], error: null });
+    db.getInstanceById.mockResolvedValue({ id: ID, organization_id: ORG, instance_name: "loja" } as never);
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await buildApp().inject({ url: `/instances/${ID}/qrcode`, headers: auth });
+    vi.unstubAllGlobals();
+    expect(response.statusCode).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["minha loja", "a/b", "../x", "ção"])("recusa o nome %s", async (name) => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await create(name);
+    vi.unstubAllGlobals();
+    expect(response.statusCode).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("responde 409 quando o nome já está em uso na Evolution", async () => {
+    const body = { status: 403, response: { message: ['This name "loja" is already in use.'] } };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body, { status: 403 })));
+    const response = await create("loja");
+    vi.unstubAllGlobals();
+    expect(response.statusCode).toBe(409);
+    expect(db.createInstance).not.toHaveBeenCalled();
+  });
+
+  it("limita o tempo de espera pela Evolution", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", fetchMock);
+    await create("loja");
+    vi.unstubAllGlobals();
+    expect(fetchMock.mock.calls[0]?.[1].signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("recusa PATCH sem campos com 400", async () => {
+    db.getInstanceById.mockResolvedValue({ id: ID, organization_id: ORG } as never);
+    const response = await buildApp().inject({ method: "PATCH", url: `/instances/${ID}`, headers: auth, payload: {} });
+    expect(response.statusCode).toBe(400);
+    expect(db.updateInstance).not.toHaveBeenCalled();
+  });
+
   it("registra na Evolution o webhook com a URL pública e o segredo", async () => {
     vi.stubEnv("PUBLIC_API_URL", "https://api.exemplo.com/");
     const fetchMock = vi.fn().mockResolvedValue(Response.json({}));
@@ -238,6 +329,34 @@ describe("upload de documentos", () => {
     const response = await upload("grande.txt", Buffer.alloc(50 * 1024 * 1024 + 1));
     expect(response.statusCode).toBe(400);
     expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [`..%2F${OTHER_ORG}`, "id com ../"],
+    ["abc", "id que não é UUID"],
+  ])("não grava no Storage com agentId %s (%s)", async (agentId) => {
+    const form = new FormData();
+    form.append("file", new Blob(["x"]), "a.txt");
+    const response = await buildApp().inject({
+      method: "POST", url: `/organizations/${ORG}/agents/${agentId}/documents`, headers: auth, payload: form,
+    });
+    expect(response.statusCode).toBe(404);
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it("não grava no Storage se o agente é de outra empresa", async () => {
+    db.getAgentById.mockResolvedValue({ id: ID, organization_id: OTHER_ORG } as never);
+    expect((await upload("a.txt")).statusCode).toBe(404);
+    expect(storage.upload).not.toHaveBeenCalled();
+  });
+
+  it("marca o documento com erro se o enfileiramento falhar", async () => {
+    db.createDocument.mockResolvedValue({ id: "d" } as never);
+    add.mockRejectedValue(new Error("redis fora"));
+    expect((await upload("a.txt")).statusCode).toBe(500);
+    expect(db.updateDocument).toHaveBeenCalledWith(
+      expect.anything(), "d", { status: "error", error_message: expect.any(String) },
+    );
   });
 
   it("apaga o arquivo se o registro não puder ser criado (agente de outra empresa)", async () => {

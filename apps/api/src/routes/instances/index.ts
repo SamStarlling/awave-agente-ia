@@ -14,6 +14,7 @@ import {
   getInstanceQrCode,
   deleteInstance as deleteEvolutionInstance,
   logoutInstance,
+  EvolutionError,
 } from "../../services/evolution.service";
 import { authMiddleware } from "../../middleware/auth";
 
@@ -58,7 +59,16 @@ export default async function instanceRoutes(app: FastifyInstance) {
       const webhookUrl = `${publicUrl.replace(/\/+$/, "")}/webhooks/evolution`;
 
       // Create in Evolution API
-      const evolutionResult = await createEvolutionInstance(instance_name, webhookUrl);
+      let evolutionResult;
+      try {
+        evolutionResult = await createEvolutionInstance(instance_name, webhookUrl);
+      } catch (error) {
+        // A Evolution responde 403 com este texto; os nomes valem para todas as empresas.
+        if (error instanceof EvolutionError && /already in use/i.test(error.body)) {
+          return reply.status(409).send({ error: "Instance name already in use" });
+        }
+        throw error;
+      }
 
       // Save to database
       const db = getAdminClient();
@@ -118,9 +128,10 @@ export default async function instanceRoutes(app: FastifyInstance) {
       const instance = await getInstanceById(db, request.params.instanceId);
 
       const membership = request.user.memberships.find(
-        (m) => m.organization_id === instance.organization_id
+        (m) => m.organization_id === instance.organization_id && m.role !== "agent"
       );
-      if (!membership) return reply.status(403).send({ error: "Access denied" });
+      // Quem lê o QR code pode parear um número na instância da empresa.
+      if (!membership) return reply.status(403).send({ error: "Admin access required" });
 
       const qrData = await getInstanceQrCode(instance.instance_name);
       return qrData;
@@ -142,6 +153,10 @@ export default async function instanceRoutes(app: FastifyInstance) {
       const parseResult = updateInstanceSchema.safeParse(request.body);
       if (!parseResult.success) {
         return reply.status(400).send({ error: parseResult.error.issues });
+      }
+
+      if (Object.keys(parseResult.data).length === 0) {
+        return reply.status(400).send({ error: "Nothing to update" });
       }
 
       const updated = await updateInstance(db, instance.id, parseResult.data);

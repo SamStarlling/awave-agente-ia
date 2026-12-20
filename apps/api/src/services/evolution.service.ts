@@ -3,9 +3,18 @@ interface SendTextPayload {
   text: string;
 }
 
+const TIMEOUT_MS = 10_000;
+
+export class EvolutionError extends Error {
+  constructor(readonly status: number, readonly body: string) {
+    super(`Evolution API error ${status}: ${body}`);
+  }
+}
+
 async function evolutionFetch(path: string, options: RequestInit = {}) {
   const response = await fetch(`${process.env.EVOLUTION_API_URL}${path}`, {
     ...options,
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: {
       "Content-Type": "application/json",
       apikey: process.env.EVOLUTION_API_KEY!,
@@ -15,7 +24,7 @@ async function evolutionFetch(path: string, options: RequestInit = {}) {
 
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(`Evolution API error ${response.status}: ${body}`);
+    throw new EvolutionError(response.status, body);
   }
 
   return response.json();

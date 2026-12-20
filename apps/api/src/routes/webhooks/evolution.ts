@@ -85,6 +85,7 @@ export default async function evolutionWebhookRoutes(app: FastifyInstance) {
       // Reações e outros eventos sem conteúdo.
       const { content, mediaType } = extractMessageContent(payload.data as Record<string, unknown>);
       if (!content) {
+        request.log.info({ messageType: payload.data.messageType }, "Ignored message without content");
         return reply.status(200).send({ ok: true, skipped: "no_content" });
       }
 
@@ -92,6 +93,10 @@ export default async function evolutionWebhookRoutes(app: FastifyInstance) {
       const evolutionMessageId = payload.data.key.id;
       // Contato em modo LID: remoteJid vem como "...@lid" e o telefone real em remoteJidAlt.
       const { remoteJid, remoteJidAlt } = payload.data.key;
+      if (remoteJid.endsWith("@lid") && !remoteJidAlt) {
+        request.log.warn({ instanceId, remoteJid }, "Ignored LID contact without phone number");
+        return reply.status(200).send({ ok: true, skipped: "lid_without_phone" });
+      }
       const phone = (remoteJid.endsWith("@lid") && remoteJidAlt ? remoteJidAlt : remoteJid)
         .replace("@s.whatsapp.net", "");
       const contactName = payload.data.pushName || null;

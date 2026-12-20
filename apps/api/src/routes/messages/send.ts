@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { sendMessageSchema } from "@awave-agente/shared";
 import { getAdminClient, getConversationById } from "@awave-agente/database";
-import { getInstanceById } from "@awave-agente/database";
+import { deleteMessage, getInstanceById } from "@awave-agente/database";
 import { authMiddleware } from "../../middleware/auth";
 import { saveMessage } from "../../services/message.service";
 import { enqueueSendMessage } from "../../lib/queue";
@@ -53,14 +53,22 @@ export default async function messageSendRoutes(app: FastifyInstance) {
       const contact = conversation.contacts;
 
       // Enqueue send
-      await enqueueSendMessage({
-        conversationId: conversation_id,
-        messageId: message.id,
-        instanceId: instance.id,
-        phone: contact.phone,
-        content,
-        organizationId: conversation.organization_id,
-      });
+      try {
+        await enqueueSendMessage({
+          conversationId: conversation_id,
+          messageId: message.id,
+          instanceId: instance.id,
+          phone: contact.phone,
+          content,
+          organizationId: conversation.organization_id,
+        });
+      } catch (error) {
+        // Sem o job a mensagem nunca sairia: não fica no histórico como se tivesse sido enviada.
+        await deleteMessage(db, message.id).catch((err) => {
+          request.log.error({ err, messageId: message.id }, "Failed to remove unsent message");
+        });
+        throw error;
+      }
 
       return reply.status(200).send({ ok: true, messageId: message.id });
     },

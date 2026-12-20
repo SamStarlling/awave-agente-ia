@@ -1,5 +1,5 @@
 import { getAdminClient } from "@awave-agente/database";
-import { createDocument } from "@awave-agente/database";
+import { createDocument, getAgentById, updateDocument } from "@awave-agente/database";
 import { getProcessDocumentQueue, withRedisTimeout } from "@awave-agente/queue";
 import { MAX_DOCUMENT_SIZE_BYTES, ALLOWED_DOCUMENT_TYPES, ALLOWED_DOCUMENT_MIME_TYPES } from "@awave-agente/shared";
 import type { DocumentFileType } from "@awave-agente/shared";
@@ -16,6 +16,12 @@ interface UploadDocumentParams {
 // Erro de entrada do usuário: o tratador de erros do app devolve o statusCode e a mensagem.
 export function badRequest(message: string) {
   return Object.assign(new Error(message), { statusCode: 400 });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function agentNotFound() {
+  return Object.assign(new Error("Agent not found"), { statusCode: 404 });
 }
 
 // O Storage recusa acentos, espaços e outros símbolos na chave ("Invalid key").
@@ -44,7 +50,13 @@ export async function uploadDocument(params: UploadDocumentParams) {
     throw badRequest("File is empty");
   }
 
+  // Os ids entram no caminho do Storage: "../" gravaria na pasta de outra empresa.
+  if (!UUID.test(organizationId) || !UUID.test(agentId)) throw agentNotFound();
+
   const db = getAdminClient();
+
+  const agent = await getAgentById(db, agentId);
+  if (agent.organization_id !== organizationId) throw agentNotFound();
 
   // Upload to Supabase Storage
   const storagePath = `${organizationId}/${agentId}/${Date.now()}-${sanitizeFileName(fileName)}`;
@@ -71,20 +83,29 @@ export async function uploadDocument(params: UploadDocumentParams) {
       status: "processing",
     });
   } catch (error) {
-    // Ex.: agente inexistente ou de outra empresa. Não deixa o arquivo órfão no Storage.
+    // Ex.: agente apagado durante o upload. Não deixa o arquivo órfão no Storage.
     await db.storage.from("knowledge-documents").remove([storagePath]);
     throw error;
   }
 
   // Enqueue processing job
-  const queue = getProcessDocumentQueue();
-  await withRedisTimeout(
-    queue.add("process-document", {
-      documentId: document.id,
-      organizationId,
-      agentId,
-    })
-  );
+  try {
+    const queue = getProcessDocumentQueue();
+    await withRedisTimeout(
+      queue.add("process-document", {
+        documentId: document.id,
+        organizationId,
+        agentId,
+      })
+    );
+  } catch (error) {
+    // Sem o job o documento ficaria em "processing" para sempre.
+    await updateDocument(db, document.id, {
+      status: "error",
+      error_message: "Could not queue the document for processing. Delete it and upload again.",
+    });
+    throw error;
+  }
 
   return document;
 }
