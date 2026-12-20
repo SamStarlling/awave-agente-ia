@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as database from "@awave-agente/database";
 import * as queue from "@awave-agente/queue";
 import { buildApp } from "./app";
@@ -297,6 +297,51 @@ describe("instâncias", () => {
       url: "https://api.exemplo.com/webhooks/evolution",
       headers: { apikey: "segredo" },
     });
+  });
+});
+
+describe("instâncias: telefone e exclusão", () => {
+  const evolution = (handler: (url: string) => [number, unknown]) =>
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      const [status, body] = handler(url);
+      return new Response(JSON.stringify(body), { status });
+    }));
+  const status = () => buildApp().inject({ url: `/instances/${ID}/status`, headers: auth });
+  const remove = () => buildApp().inject({ method: "DELETE", url: `/instances/${ID}`, headers: auth });
+
+  beforeEach(() => {
+    db.getInstanceById.mockResolvedValue(
+      { id: ID, organization_id: ORG, instance_name: "loja", status: "connected", phone_number: null } as never,
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("grava o telefone do JID do dono quando conectada", async () => {
+    evolution((url) =>
+      url.includes("fetchInstances?instanceName=loja")
+        ? [200, [{ name: "loja", ownerJid: "5511999999999:12@s.whatsapp.net" }]]
+        : [200, { instance: { state: "open" } }],
+    );
+    expect((await status()).json()).toMatchObject({ status: "connected", phone_number: "5511999999999" });
+    expect(db.updateInstance).toHaveBeenCalledWith(expect.anything(), ID, { status: "connected", phone_number: "5511999999999" });
+  });
+
+  it("responde o status mesmo se a busca do telefone falhar", async () => {
+    evolution((url) => (url.includes("fetchInstances") ? [500, {}] : [200, { instance: { state: "open" } }]));
+    const response = await status();
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: "connected", phone_number: null });
+  });
+
+  it.each([
+    ["excluída", 200, {}, 204],
+    ["inexistente na Evolution", 404, { response: { message: ['The "loja" instance does not exist'] } }, 204],
+    ["com erro 500", 500, {}, 502],
+    ["com 404 de rota errada", 404, { message: "Cannot DELETE /instance/delete/loja" }, 502],
+  ])("exclusão: %s", async (_name, code, body, expected) => {
+    evolution(() => [code, body]);
+    expect((await remove()).statusCode).toBe(expected);
+    expect(db.deleteInstance).toHaveBeenCalledTimes(expected === 204 ? 1 : 0);
   });
 });
 

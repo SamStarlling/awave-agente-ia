@@ -17,6 +17,9 @@ export function QrCodeDialog({ instanceId, onConnected }: QrCodeDialogProps) {
   const [open, setOpen] = useState(false);
   const [image, setImage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [stopped, setStopped] = useState(false);
+  // Mudar reinicia a consulta ("Tentar de novo").
+  const [attempt, setAttempt] = useState(0);
   // Guardado em ref para um novo callback do pai não reiniciar a consulta.
   const onConnectedRef = useRef(onConnected);
   useEffect(() => {
@@ -27,6 +30,7 @@ export function QrCodeDialog({ instanceId, onConnected }: QrCodeDialogProps) {
     if (!open) return;
     setImage(null);
     setError(null);
+    setStopped(false);
     return startQrPolling({
       fetchQr: () => apiFetch(`/instances/${instanceId}/qrcode`),
       onImage: (next) => {
@@ -39,13 +43,18 @@ export function QrCodeDialog({ instanceId, onConnected }: QrCodeDialogProps) {
         onConnectedRef.current();
       },
       onError: (message) => {
-        setImage(null);
+        // A imagem que já está na tela continua valendo.
         setError(message);
         // O id evita empilhar um aviso a cada tentativa.
         toast.error(message, { id: "qrcode" });
       },
+      onStop: (message) => {
+        setImage(null);
+        setError(message);
+        setStopped(true);
+      },
     });
-  }, [open, instanceId]);
+  }, [open, instanceId, attempt]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -61,7 +70,12 @@ export function QrCodeDialog({ instanceId, onConnected }: QrCodeDialogProps) {
           <DialogDescription>No WhatsApp, abra Aparelhos conectados e escaneie o código.</DialogDescription>
         </DialogHeader>
         <div className="flex min-h-[300px] items-center justify-center">
-          {image ? (
+          {stopped ? (
+            <div className="space-y-3 text-center">
+              <p role="alert" className="text-destructive">{error}</p>
+              <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>Tentar de novo</Button>
+            </div>
+          ) : image ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={image} alt="QR Code" className="h-64 w-64 bg-white" />
           ) : error ? (

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useOrganization } from "@/providers/organization-provider";
 import { apiFetch } from "@/lib/api";
-import { instanceNameError } from "@/lib/instances";
+import { apiErrorMessage, instanceNameError } from "@/lib/instances";
 import { InstanceCard, type InstanceListItem } from "@/components/instances/instance-card";
 import { useMemberRole } from "@/components/instances/use-member-role";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ export default function InstancesPage() {
       setInstances((await apiFetch(`/organizations/${orgId}/instances`)) ?? []);
     } catch (err) {
       setFailed(true);
-      toast.error(err instanceof Error ? err.message : "Erro ao carregar instâncias");
+      toast.error(apiErrorMessage(err, "Erro ao carregar instâncias"));
     }
   }, [orgId]);
 
@@ -54,8 +54,7 @@ export default function InstancesPage() {
       setDialogOpen(false);
       await fetchInstances();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Erro ao criar instância";
-      toast.error(message === "Instance name already in use" ? "Esse nome já está em uso" : message);
+      toast.error(apiErrorMessage(err, "Erro ao criar instância"));
     } finally {
       setCreating(false);
     }
@@ -104,7 +103,7 @@ export default function InstancesPage() {
           <Radio className="mx-auto h-12 w-12 text-muted-foreground" />
           <h3 className="mt-4 text-lg font-semibold">Nenhuma instância</h3>
           <p className="text-muted-foreground">
-            {canManage ? "Conecte seu WhatsApp criando uma instância" : "Peça a um administrador para criar uma instância"}
+            {role === "agent" ? "Peça a um administrador para criar uma instância" : "Conecte seu WhatsApp criando uma instância"}
           </p>
         </div>
       ) : (

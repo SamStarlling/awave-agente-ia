@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
+import { apiErrorMessage } from "@/lib/instances";
 import { createClient } from "@/lib/supabase/client";
 import { useOrganization } from "@/providers/organization-provider";
 import { QrCodeDialog } from "@/components/instances/qrcode-dialog";
@@ -15,10 +16,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ArrowLeft, Trash2, LogOut } from "lucide-react";
 import type { Agent, EvolutionInstance } from "@awave-agente/shared";
-
-function message(err: unknown, fallback: string) {
-  return err instanceof Error ? err.message : fallback;
-}
 
 export default function InstanceDetailPage() {
   const { instanceId } = useParams<{ instanceId: string }>();
@@ -85,7 +82,7 @@ export default function InstanceDetailPage() {
       setInstance((prev) => prev && { ...prev, status: data.status, phone_number: data.phone_number });
     } catch (err) {
       if (request === statusRequest.current) {
-        toast.error(message(err, "Erro ao consultar o status"), { id: "instance-status" });
+        toast.error(apiErrorMessage(err, "Erro ao consultar o status"), { id: "instance-status" });
       }
     } finally {
       if (request === statusRequest.current) setRefreshing(false);
@@ -103,7 +100,7 @@ export default function InstanceDetailPage() {
     try {
       await action();
     } catch (err) {
-      toast.error(message(err, fallback));
+      toast.error(apiErrorMessage(err, fallback));
     } finally {
       setBusy(false);
     }

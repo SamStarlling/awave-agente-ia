@@ -12,6 +12,7 @@ import {
   createInstance as createEvolutionInstance,
   getInstanceStatus,
   getInstanceQrCode,
+  getInstancePhone,
   deleteInstance as deleteEvolutionInstance,
   logoutInstance,
   EvolutionError,
@@ -109,14 +110,20 @@ export default async function instanceRoutes(app: FastifyInstance) {
       // Sync status to DB
       const state = status?.instance?.state;
       const newStatus = state === "open" ? "connected" : state === "connecting" ? "connecting" : "disconnected";
-      if (newStatus !== instance.status) {
-        await updateInstance(db, instance.id, {
-          status: newStatus,
-          phone_number: status?.instance?.phoneNumber || instance.phone_number,
-        });
+      let phoneNumber = instance.phone_number;
+      if (newStatus === "connected") {
+        try {
+          phoneNumber = (await getInstancePhone(instance.instance_name)) ?? phoneNumber;
+        } catch (err) {
+          request.log.warn({ err }, "Failed to fetch instance phone number");
+        }
       }
 
-      return { ...instance, status: newStatus, live: status };
+      if (newStatus !== instance.status || phoneNumber !== instance.phone_number) {
+        await updateInstance(db, instance.id, { status: newStatus, phone_number: phoneNumber });
+      }
+
+      return { ...instance, status: newStatus, phone_number: phoneNumber, live: status };
     }
   );
 
@@ -180,7 +187,13 @@ export default async function instanceRoutes(app: FastifyInstance) {
       try {
         await deleteEvolutionInstance(instance.instance_name);
       } catch (err) {
-        request.log.warn({ err }, "Failed to delete instance from Evolution API");
+        // Só segue se ela já não existe lá; senão o número continuaria pareado sem registro aqui.
+        const gone =
+          err instanceof EvolutionError && err.status === 404 && /does not exist|not found/i.test(err.body);
+        if (!gone) {
+          request.log.warn({ err }, "Failed to delete instance from Evolution API");
+          return reply.status(502).send({ error: "Failed to delete instance from Evolution API" });
+        }
       }
 
       await deleteInstanceRecord(db, instance.id);

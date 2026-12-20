@@ -53,6 +53,13 @@ export async function getInstanceStatus(instanceName: string) {
   return evolutionFetch(`/instance/connectionState/${encodeURIComponent(instanceName)}`);
 }
 
+// connectionState não traz o número: ele vem do JID do dono ("5511...:12@s.whatsapp.net").
+export async function getInstancePhone(instanceName: string): Promise<string | null> {
+  const list = await evolutionFetch(`/instance/fetchInstances?instanceName=${encodeURIComponent(instanceName)}`);
+  const found = Array.isArray(list) ? list.find((item) => item?.name === instanceName) : null;
+  return found?.ownerJid?.split(/[:@]/)[0] || null;
+}
+
 export async function getInstanceQrCode(instanceName: string) {
   return evolutionFetch(`/instance/connect/${encodeURIComponent(instanceName)}`);
 }
