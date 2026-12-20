@@ -30,7 +30,8 @@ export default function SettingsPage() {
   const [role, setRole] = useState<MemberRole | null>(null);
   const [roleLoaded, setRoleLoaded] = useState(false);
   const [apiKeys, setApiKeys] = useState<Partial<Record<LLMProvider, string>>>({});
-  const [configured, setConfigured] = useState<LLMProvider[]>([]);
+  const [configured, setConfigured] = useState<LLMProvider[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [showKeys, setShowKeys] = useState<Partial<Record<LLMProvider, boolean>>>({});
   const [busy, setBusy] = useState(false);
   const canManage = isAdmin(role);
@@ -48,8 +49,11 @@ export default function SettingsPage() {
       setRoleLoaded(true);
       // O banco só deixa dono e admin verem quais provedores têm chave.
       if (isAdmin(myRole)) setConfigured(await loadConfiguredProviders(client, orgId));
+      setLoadError(null);
     } catch (err) {
-      toast.error(`Não foi possível carregar as configurações: ${errorMessage(err)}`);
+      const message = `Não foi possível carregar as configurações: ${errorMessage(err)}`;
+      setLoadError(message);
+      toast.error(message);
     }
   }, [orgId]);
 
@@ -108,6 +112,13 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-2xl space-y-6">
       <h1 className="text-2xl font-bold">Configurações</h1>
 
+      {loadError && (
+        <div className="space-y-3">
+          <p role="alert" className="text-sm text-destructive">{loadError}</p>
+          <Button variant="outline" onClick={fetchData}>Tentar de novo</Button>
+        </div>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle>Organização</CardTitle>
@@ -143,7 +154,7 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
-      {canManage && (
+      {canManage && configured && !loadError && (
         <Card>
           <CardHeader>
             <CardTitle>Chaves de API dos provedores de IA</CardTitle>
@@ -164,7 +175,7 @@ export default function SettingsPage() {
                     <Input
                       id={`key-${provider}`}
                       type={showKeys[provider] ? "text" : "password"}
-                      autoComplete="off"
+                      autoComplete="new-password"
                       className="pr-8"
                       value={apiKeys[provider] ?? ""}
                       onChange={(e) => setApiKeys((prev) => ({ ...prev, [provider]: e.target.value }))}

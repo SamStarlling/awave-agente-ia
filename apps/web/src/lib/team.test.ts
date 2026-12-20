@@ -43,6 +43,14 @@ describe("inviteMember", () => {
     );
   });
 
+  it("recusa o próprio e-mail, sem diferenciar maiúsculas", async () => {
+    const { insert, value } = client();
+    await expect(inviteMember(value, "org", { email: " ana@EX.com ", role: "admin" }, [])).rejects.toThrow(
+      "próprio"
+    );
+    expect(insert).not.toHaveBeenCalled();
+  });
+
   it("recusa e-mail inválido e convite repetido, mas permite refazer um expirado", async () => {
     const { insert, value } = client();
     const invite = { email: "BIA@ex.com", expires_at: future } as never;

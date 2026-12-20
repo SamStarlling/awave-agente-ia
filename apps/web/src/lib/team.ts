@@ -102,6 +102,7 @@ export async function inviteMember(
   }
 
   const user = await getCurrentUser(client);
+  if (user.email?.toLowerCase() === email) throw new Error("Você não pode convidar o seu próprio e-mail.");
   await createInvitation(client, { organization_id: organizationId, email, role, invited_by: user.id });
 }
 

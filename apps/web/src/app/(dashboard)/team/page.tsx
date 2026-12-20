@@ -88,7 +88,7 @@ export default function TeamPage() {
       {team && team.invitations.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Convites pendentes ({team.invitations.length})</CardTitle>
+            <CardTitle>Convites pendentes ({team.invitations.filter((i) => !isExpired(i)).length})</CardTitle>
             <CardDescription>
               Nenhum e-mail é enviado: avise a pessoa para entrar com o e-mail convidado e aceitar.
             </CardDescription>
