@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { PendingInvitations } from "@/components/team/pending-invitations";
 import { createOrganization } from "@awave-agente/database";
 import { createClient } from "@/lib/supabase/client";
 import { slugify } from "@/lib/slug";
@@ -44,8 +45,9 @@ export default function OnboardingPage() {
   };
 
   return (
-    <div className="flex min-h-[60vh] items-center justify-center">
-      <Card className="w-full max-w-md">
+    <div className="mx-auto flex min-h-[60vh] max-w-md flex-col items-center justify-center gap-6">
+      <PendingInvitations />
+      <Card className="w-full">
         <CardHeader>
           <CardTitle>Criar organização</CardTitle>
           <CardDescription>Configure sua primeira organização para começar</CardDescription>
