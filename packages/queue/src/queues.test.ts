@@ -1,0 +1,22 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { getProcessMessageQueue, getRedisConnection } from "./index";
+
+// Precisa de um Redis em REDIS_URL (padrão: localhost:6379).
+const queue = () => getProcessMessageQueue();
+
+afterAll(async () => {
+  await queue().obliterate({ force: true });
+  await queue().close();
+  await getRedisConnection().quit();
+});
+
+describe("process-message", () => {
+  it("enfileira com 3 tentativas e backoff exponencial", async () => {
+    const data = { conversationId: "c", messageId: "m", agentId: "a", organizationId: "o" };
+    const job = await queue().add("test", data);
+    const saved = await queue().getJob(job.id!);
+    expect(saved?.data).toEqual(data);
+    expect(saved?.opts.attempts).toBe(3);
+    expect(saved?.opts.backoff).toEqual({ type: "exponential", delay: 2000 });
+  });
+});
