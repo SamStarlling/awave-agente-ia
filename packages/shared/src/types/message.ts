@@ -20,4 +20,5 @@ export interface MessageMetadata {
   tokens_used?: number;
   latency_ms?: number;
   tool_calls?: string[];
+  reply_to?: string; // id da mensagem do contato que esta resposta atende
 }
